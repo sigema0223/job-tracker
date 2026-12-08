@@ -101,7 +101,7 @@ export type Job = {
   location: string | null;
   region: "UK" | "KR" | "Other";
   category: string;
-  description: string | null;
+  description?: string | null;
   requirements: string[];
   summary: string[];
   tags: string[];
