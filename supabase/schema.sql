@@ -42,6 +42,11 @@ create table if not exists public.companies (
   one_liner text not null default '',
   industry text,
   size text,
+  -- estimated new-grad pay (not from the posting): e.g. "£55k–70k (총보상 £75k)", "초봉 5,000–5,500만원"
+  pay_estimate text,
+  pay_source text,       -- where it came from, e.g. "levels.fyi, r/cscareerquestionsuk" / "크레딧잡, 블라인드"
+  pay_url text,          -- one https link to check it
+  pay_checked date,
   updated_at timestamptz not null default now()
 );
 

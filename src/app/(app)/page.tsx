@@ -22,6 +22,7 @@ export default async function JobsPage() {
       title: j.title,
       company: j.company,
       oneLiner: companies.get(j.company)?.one_liner ?? "",
+      pay: j.salary ? `연봉 ${j.salary}` : companies.get(j.company)?.pay_estimate ? `예상 ${companies.get(j.company)!.pay_estimate}` : "",
       tags: j.tags ?? [],
       location: j.location,
       region: j.region,

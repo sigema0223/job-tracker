@@ -12,6 +12,7 @@ export type Row = {
   title: string;
   company: string;
   oneLiner: string;
+  pay: string;
   tags: string[];
   location: string | null;
   region: string;
@@ -130,8 +131,11 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
                     <b style={{ fontWeight: 550 }}>{r.company}</b>
                     {r.oneLiner ? ` · ${r.oneLiner}` : ` · ${r.category}`}
                   </span>
-                  {r.tags.length > 0 && (
-                    <span className="tags">{r.tags.slice(0, 3).map((t) => <span key={t} className="chip">{t}</span>)}</span>
+                  {(r.tags.length > 0 || r.pay) && (
+                    <span className="tags">
+                      {r.pay && <span className="chip pay" title={r.pay.startsWith("예상") ? "공고가 아니라 levels.fyi·크레딧잡 등에서 찾은 추정치" : "공고에 적힌 연봉"}>{r.pay}</span>}
+                      {r.tags.slice(0, 3).map((t) => <span key={t} className="chip">{t}</span>)}
+                    </span>
                   )}
                 </td>
                 <td className="hide-m">

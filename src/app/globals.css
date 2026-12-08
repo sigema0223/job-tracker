@@ -210,3 +210,6 @@ details.card > summary { list-style: none; }
 details.card > summary::-webkit-details-marker { display: none; }
 details.card > summary::after { content: " ▾"; color: var(--muted); }
 details.card[open] > summary::after { content: " ▴"; }
+.chip.pay { background: none; border: 1px solid var(--line-2); color: var(--ink); font-variant-numeric: tabular-nums; }
+.paybox { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
+.paybox b { font-size: 16px; font-variant-numeric: tabular-nums; }

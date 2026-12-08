@@ -25,7 +25,8 @@ Go slowly: one page at a time, wait a few seconds between pages, first page of r
    In that tab, run with the javascript tool:
      fetch('/api/profiles', {headers:{authorization:'Bearer {{INGEST_SECRET}}'}}).then(r=>r.json())
    This returns `profiles` (display_name, cv_text, keywords), `known_urls` (skip these on LinkedIn),
-   `needs_summary` (posting URLs that still need a short summary) and `companies_missing` (companies with no one-liner).
+   `needs_summary` (posting URLs that still need a short summary), `companies_missing` (companies with no one-liner)
+   and `companies_need_pay` (companies with no recent pay estimate).
 
 2. Visit each search page below. From the result list, keep postings that are entry-level / new-grad / graduate
    / 신입 / 공채 / 0-2 years, in software engineering, ML/AI, data, research or tech roles (PM, tech consulting).
@@ -65,6 +66,16 @@ Go slowly: one page at a time, wait a few seconds between pages, first page of r
      fetch('/api/ingest', {method:'POST', headers:{'content-type':'application/json', authorization:'Bearer {{INGEST_SECRET}}'},
        body: JSON.stringify({ summaries:[{url,summary,tags,salary}], companies:[{name,one_liner,industry,size}] })}).then(r=>r.json())
 
-7. Close the tabs you opened. Finish with a short Korean summary: how many new postings per site, the top 5 by my score
+7. Estimated new-grad pay for each name in `companies_need_pay` (at most 15 per run). Use web search and read the pages;
+   this is an estimate for a graduate / entry-level (0-2 years) software or ML engineer, not a posted salary.
+   - UK: levels.fyi (company → Software Engineer → entry level, London), Glassdoor, Reddit
+     (r/cscareerquestionsuk, r/UKJobs, r/cscareerquestionsEU). Prefer levels.fyi when it has London entry-level data.
+     Write base and, if known, total comp: e.g. "£55k–65k (총보상 £75k)".
+   - Korea: 크레딧잡 (국민연금 기반 평균), 블라인드, 잡플래닛, 사람인 기업정보, 원티드 공고의 연봉 정보, 기사.
+     Write 신입 초봉 if known, else note it is 평균: e.g. "초봉 5,200만원" or "평균 6,800만원 (전체 직원)".
+   - If sources disagree, give the range. If nothing reliable, skip the company (do not guess).
+   Send: companies:[{name, pay_estimate, pay_source:"levels.fyi, Reddit" (short list of what you used), pay_url:<one https link>}]
+
+8. Close the tabs you opened. Finish with a short Korean summary: how many new postings per site, the top 5 by my score
    (company · title · score), and any site that blocked you or asked for a login/captcha (do not try to get around it).
 ```

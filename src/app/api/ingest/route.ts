@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  *   scores?: [{ url, user: "<display name>", score, reasons?, gaps? }],   // Claude's scores
  *   boards?: [{ source, company, urls: string[] }],  // full current board: other open jobs get closed
  *   summaries?: [{ url, summary: [3 short lines], tags?: string[], salary?, requirements? }],
- *   companies?: [{ name, one_liner, industry?, size? }]
+ *   companies?: [{ name, one_liner?, industry?, size?, pay_estimate?, pay_source?, pay_url? }]
  * }
  */
 export async function POST(req: Request) {
@@ -108,18 +108,22 @@ export async function POST(req: Request) {
   }
 
   // 5. Company one-liners
-  const companies = (body.companies ?? [])
-    .filter((c) => c?.name && c?.one_liner)
-    .map((c) => ({
-      name: String(c.name).trim(),
-      one_liner: String(c.one_liner).slice(0, 140),
-      industry: c.industry ? String(c.industry).slice(0, 40) : null,
-      size: c.size ? String(c.size).slice(0, 40) : null,
-      updated_at: new Date().toISOString(),
-    }));
-  if (companies.length) {
-    await db.from("companies").upsert(companies, { onConflict: "name" });
-    result.companies = companies.length;
+  // Only the fields that were sent are written, so a pay-only update keeps the one-liner and vice versa.
+  for (const c of body.companies ?? []) {
+    if (!c?.name) continue;
+    const row: Record<string, unknown> = { name: String(c.name).trim(), updated_at: new Date().toISOString() };
+    if (c.one_liner) row.one_liner = String(c.one_liner).slice(0, 140);
+    if (c.industry) row.industry = String(c.industry).slice(0, 40);
+    if (c.size) row.size = String(c.size).slice(0, 40);
+    if (c.pay_estimate) {
+      row.pay_estimate = String(c.pay_estimate).slice(0, 80);
+      row.pay_source = c.pay_source ? String(c.pay_source).slice(0, 120) : null;
+      row.pay_url = typeof c.pay_url === "string" && /^https:\/\//.test(c.pay_url) ? c.pay_url : null;
+      row.pay_checked = new Date().toISOString().slice(0, 10);
+    }
+    if (Object.keys(row).length <= 2) continue;
+    const { error } = await db.from("companies").upsert(row, { onConflict: "name" });
+    if (!error) result.companies++;
   }
 
   // 6. Close postings that disappeared from a board
@@ -159,7 +163,15 @@ type IngestBody = {
   scores?: { url: string; user: string; score: number; reasons?: string; gaps?: string }[];
   boards?: { source: string; company: string; urls: string[] }[];
   summaries?: { url: string; summary?: string[]; tags?: string[]; salary?: string; requirements?: string[] }[];
-  companies?: { name: string; one_liner: string; industry?: string; size?: string }[];
+  companies?: {
+    name: string;
+    one_liner?: string;
+    industry?: string;
+    size?: string;
+    pay_estimate?: string;
+    pay_source?: string;
+    pay_url?: string;
+  }[];
 };
 
 const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);

@@ -112,7 +112,16 @@ export type Job = {
   created_at: string;
 };
 
-export type Company = { name: string; one_liner: string; industry: string | null; size: string | null };
+export type Company = {
+  name: string;
+  one_liner: string;
+  industry: string | null;
+  size: string | null;
+  pay_estimate?: string | null;
+  pay_source?: string | null;
+  pay_url?: string | null;
+  pay_checked?: string | null;
+};
 
 export type Application = {
   user_id: string;

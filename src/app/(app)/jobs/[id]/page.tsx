@@ -69,9 +69,22 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             ) : (
               <p className="dim" style={{ margin: "10px 0 0" }}>3줄 요약은 다음 수집 때 채워져요. 지금은 아래 요구사항과 본문을 보세요.</p>
             )}
+            {company?.pay_estimate && (
+              <div className="paybox">
+                <span className="dim">신입 예상 연봉</span>
+                <b>{company.pay_estimate}</b>
+                <span className="dim" style={{ fontSize: 12 }}>
+                  {company.pay_source}
+                  {company.pay_url && /^https:\/\//.test(company.pay_url) && (
+                    <> · <a className="link" href={company.pay_url} target="_blank" rel="noopener noreferrer">출처 보기</a></>
+                  )}
+                  {company.pay_checked && ` · ${company.pay_checked} 확인`}
+                </span>
+              </div>
+            )}
             {(j.tags?.length > 0 || j.salary) && (
               <div className="tags" style={{ marginTop: 10 }}>
-                {j.salary && <span className="chip strong">{j.salary}</span>}
+                {j.salary && <span className="chip strong" title="공고에 적힌 연봉">공고 연봉 {j.salary}</span>}
                 {j.tags.map((t) => <span key={t} className="chip">{t}</span>)}
               </div>
             )}

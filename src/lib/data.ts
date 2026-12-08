@@ -25,7 +25,7 @@ export async function loadBoard() {
     fetchAll<Application>((from, to) => supabase.from("applications").select("*").range(from, to)),
     fetchAll<Round>((from, to) => supabase.from("application_rounds").select("*").order("seq").range(from, to)),
     supabase.from("profiles").select("id,display_name"),
-    fetchAll<Company>((from, to) => supabase.from("companies").select("name,one_liner,industry,size").range(from, to)),
+    fetchAll<Company>((from, to) => supabase.from("companies").select("name,one_liner,industry,size,pay_estimate,pay_source").range(from, to)),
   ]);
 
   const peopleList = (people.data ?? []) as Pick<Profile, "id" | "display_name">[];
