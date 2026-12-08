@@ -1,17 +1,74 @@
 export const STATUSES = [
   { id: "saved", label: "관심" },
   { id: "applied", label: "지원함" },
-  { id: "oa", label: "코테·OA" },
-  { id: "interview", label: "면접" },
+  { id: "in_progress", label: "전형 진행 중" },
   { id: "offer", label: "오퍼" },
   { id: "rejected", label: "불합격" },
   { id: "withdrawn", label: "철회" },
 ] as const;
 
 export type Status = (typeof STATUSES)[number]["id"];
+export const ACTIVE: Status[] = ["applied", "in_progress"];
 
 export const statusLabel = (s: string | null | undefined) =>
   STATUSES.find((x) => x.id === s)?.label ?? "—";
+
+export type RoundKind = "test" | "interview" | "other";
+export type RoundResult = "pending" | "passed" | "failed";
+export type Round = {
+  id: string;
+  user_id: string;
+  job_id: string;
+  seq: number;
+  kind: RoundKind;
+  name: string;
+  date: string | null;
+  result: RoundResult;
+};
+
+export const ROUND_KINDS: { id: RoundKind; label: string }[] = [
+  { id: "test", label: "테스트·과제" },
+  { id: "interview", label: "면접" },
+  { id: "other", label: "기타" },
+];
+export const RESULT_LABEL: Record<RoundResult, string> = { pending: "대기", passed: "통과", failed: "탈락" };
+
+/** Suggestions for the round name box; anything else can be typed. */
+export const ROUND_PRESETS: { name: string; kind: RoundKind }[] = [
+  { name: "Online assessment", kind: "test" },
+  { name: "HackerRank", kind: "test" },
+  { name: "Codility", kind: "test" },
+  { name: "Take-home", kind: "test" },
+  { name: "Video interview (HireVue)", kind: "interview" },
+  { name: "Recruiter call", kind: "other" },
+  { name: "Phone screen", kind: "interview" },
+  { name: "Technical interview", kind: "interview" },
+  { name: "System design", kind: "interview" },
+  { name: "Behavioural", kind: "interview" },
+  { name: "Onsite / Loop", kind: "interview" },
+  { name: "Superday", kind: "interview" },
+  { name: "Assessment centre", kind: "interview" },
+  { name: "Final interview", kind: "interview" },
+  { name: "코딩테스트", kind: "test" },
+  { name: "인적성 (GSAT 등)", kind: "test" },
+  { name: "과제 전형", kind: "test" },
+  { name: "1차 면접", kind: "interview" },
+  { name: "직무 면접", kind: "interview" },
+  { name: "PT 면접", kind: "interview" },
+  { name: "임원 면접", kind: "interview" },
+  { name: "최종 면접", kind: "interview" },
+  { name: "처우 협의", kind: "other" },
+];
+
+/** What a person sees as "where am I" for one application. */
+export function stageLabel(status: string | null | undefined, rounds: Round[]) {
+  if (!status) return "—";
+  if (status === "offer" || status === "withdrawn" || status === "saved") return statusLabel(status);
+  const last = [...rounds].sort((a, b) => a.seq - b.seq).at(-1);
+  if (status === "rejected") return last ? `${last.name} 탈락` : "서류 탈락";
+  if (!last) return "서류 대기";
+  return `${last.name} ${RESULT_LABEL[last.result]}`;
+}
 
 export const REGIONS = [
   { id: "UK", label: "영국" },

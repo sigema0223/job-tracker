@@ -21,7 +21,7 @@ export type Row = {
   score?: number;
   reasons: string;
   myStatus: Status | "";
-  others: { name: string; status: string }[];
+  others: { name: string; status: string; label: string }[];
 };
 
 type Sort = "fit" | "new" | "deadline";
@@ -137,7 +137,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
                   {r.others.length ? (
                     r.others.map((o) => (
                       <div key={o.name} className="nowrap">
-                        <span className="dim">{o.name}</span> <StatusText status={o.status} />
+                        <span className="dim">{o.name}</span> <StatusText status={o.status} label={o.label} />
                       </div>
                     ))
                   ) : (

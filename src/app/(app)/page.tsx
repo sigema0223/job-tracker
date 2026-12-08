@@ -1,8 +1,9 @@
 import { loadBoard } from "@/lib/data";
+import { stageLabel } from "@/lib/constants";
 import JobsBoard, { type Row } from "@/components/JobsBoard";
 
 export default async function JobsPage() {
-  const { me, jobs, myScores, apps, people } = await loadBoard();
+  const { me, jobs, myScores, apps, rounds, people } = await loadBoard();
   const names = new Map(people.map((p) => [p.id, p.display_name]));
 
   const rows: Row[] = jobs.map((j) => {
@@ -10,7 +11,11 @@ export default async function JobsPage() {
     const mine = apps.find((a) => a.job_id === j.id && a.user_id === me.id);
     const others = apps
       .filter((a) => a.job_id === j.id && a.user_id !== me.id && a.status !== "saved")
-      .map((a) => ({ name: names.get(a.user_id) ?? "?", status: a.status }));
+      .map((a) => ({
+        name: names.get(a.user_id) ?? "?",
+        status: a.status,
+        label: stageLabel(a.status, rounds.filter((r) => r.user_id === a.user_id && r.job_id === j.id)),
+      }));
     return {
       id: j.id,
       url: j.url,
@@ -31,7 +36,7 @@ export default async function JobsPage() {
   });
 
   const mine = apps.filter((a) => a.user_id === me.id);
-  const active = mine.filter((a) => ["applied", "oa", "interview"].includes(a.status)).length;
+  const active = mine.filter((a) => ["applied", "in_progress"].includes(a.status)).length;
   const weekAgo = Date.now() - 7 * 86400000;
   const newThisWeek = jobs.filter((j) => j.status === "open" && new Date(j.created_at).getTime() > weekAgo).length;
   const strong = rows.filter((r) => !r.closed && (r.score ?? 0) >= 75 && !r.myStatus).length;

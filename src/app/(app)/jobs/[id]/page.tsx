@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadMe } from "@/lib/data";
-import type { Application, Job, Score } from "@/lib/constants";
+import { stageLabel, type Application, type Job, type Round, type Score } from "@/lib/constants";
 import { Deadline, REGION_LABEL, StatusText } from "@/components/bits";
 import ApplicationForm from "@/components/ApplicationForm";
+import RoundsEditor from "@/components/RoundsEditor";
 
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -11,12 +12,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   if (!me) notFound();
   const { supabase, user } = me;
 
-  const [{ data: job }, { data: score }, { data: apps }, { data: people }] = await Promise.all([
+  const [{ data: job }, { data: score }, { data: apps }, { data: people }, { data: roundRows }] = await Promise.all([
     supabase.from("jobs").select("*").eq("id", id).maybeSingle(),
     supabase.from("job_scores").select("*").eq("job_id", id).eq("user_id", user.id).maybeSingle(),
     supabase.from("applications").select("*").eq("job_id", id),
     supabase.from("profiles").select("id,display_name"),
+    supabase.from("application_rounds").select("*").eq("job_id", id).order("seq"),
   ]);
+  const rounds = (roundRows ?? []) as Round[];
+  const myRounds = rounds.filter((r) => r.user_id === user.id);
   if (!job) notFound();
   const j = job as Job;
   const s = score as Score | null;
@@ -48,6 +52,14 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
       <div className="grid2">
         <div>
+          {mine && mine.status !== "saved" && (
+            <div className="card">
+              <h2>
+                전형 단계 <span className="dim" style={{ fontWeight: 400 }}>· 지금: {stageLabel(mine.status, myRounds)}</span>
+              </h2>
+              <RoundsEditor jobId={j.id} rounds={myRounds} />
+            </div>
+          )}
           <div className="card">
             <h2>요구사항</h2>
             {j.requirements?.length ? (
@@ -105,7 +117,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 {others.map((a) => (
                   <div key={a.user_id} style={{ display: "contents" }}>
                     <dt>{names.get(a.user_id) ?? "?"}</dt>
-                    <dd><StatusText status={a.status} /> <span className="dim num">{a.applied_at ?? ""}</span></dd>
+                    <dd>
+                      <StatusText status={a.status} label={stageLabel(a.status, rounds.filter((r) => r.user_id === a.user_id))} />{" "}
+                      <span className="dim num">{a.applied_at ?? ""}</span>
+                    </dd>
                   </div>
                 ))}
               </dl>

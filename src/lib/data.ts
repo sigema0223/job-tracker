@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import type { Application, Job, Profile, Score } from "@/lib/constants";
+import type { Application, Job, Profile, Round, Score } from "@/lib/constants";
 
 export async function loadMe() {
   const supabase = await createClient();
@@ -17,12 +17,13 @@ export async function loadBoard() {
   if (!me) throw new Error("Not signed in");
   const { supabase, user } = me;
 
-  const [jobs, scores, apps, people] = await Promise.all([
+  const [jobs, scores, apps, rounds, people] = await Promise.all([
     fetchAll<Job>((from, to) =>
       supabase.from("jobs").select("id,url,source,company,title,location,region,category,deadline,posted_at,status,created_at,requirements,description").order("created_at", { ascending: false }).range(from, to),
     ),
     fetchAll<Score>((from, to) => supabase.from("job_scores").select("job_id,user_id,score,reasons,gaps,scored_by").eq("user_id", user.id).range(from, to)),
     fetchAll<Application>((from, to) => supabase.from("applications").select("*").range(from, to)),
+    fetchAll<Round>((from, to) => supabase.from("application_rounds").select("*").order("seq").range(from, to)),
     supabase.from("profiles").select("id,display_name"),
   ]);
 
@@ -32,6 +33,7 @@ export async function loadBoard() {
     jobs,
     myScores: new Map(scores.map((s) => [s.job_id, s])),
     apps,
+    rounds,
     people: peopleList,
   };
 }

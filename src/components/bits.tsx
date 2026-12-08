@@ -11,9 +11,9 @@ export function Fit({ score }: { score: number | undefined }) {
   );
 }
 
-export function StatusText({ status }: { status: string | null | undefined }) {
+export function StatusText({ status, label }: { status: string | null | undefined; label?: string }) {
   if (!status) return <span className="dim">—</span>;
-  return <span className={`st st-${status}`}>{statusLabel(status)}</span>;
+  return <span className={`st st-${status}`}>{label ?? statusLabel(status)}</span>;
 }
 
 export function Deadline({ date }: { date: string | null }) {

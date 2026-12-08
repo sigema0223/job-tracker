@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createAdmin, createClient, requireUser } from "@/lib/supabase/server";
-import { STATUSES, today, type Status } from "@/lib/constants";
+import { STATUSES, today, type RoundKind, type RoundResult, type Status } from "@/lib/constants";
 import { scoreJobs } from "@/lib/scoring";
 
 export type FormState = { error?: string; ok?: string } | undefined;
@@ -54,43 +54,58 @@ export async function signOut() {
 
 /* ---------- applications ---------- */
 
+type Db = Awaited<ReturnType<typeof requireUser>>["supabase"];
+
+/** Upsert one application and log the change. */
+async function writeApplication(
+  db: Db,
+  userId: string,
+  jobId: string,
+  status: Status,
+  extra: { applied_at?: string | null; notes?: string } = {},
+) {
+  if (!STATUSES.some((s) => s.id === status)) throw new Error("bad status");
+  const { data: prev } = await db
+    .from("applications")
+    .select("status,applied_at")
+    .eq("user_id", userId)
+    .eq("job_id", jobId)
+    .maybeSingle();
+  const applied_at =
+    extra.applied_at !== undefined ? extra.applied_at : prev?.applied_at ?? (status !== "saved" ? today() : null);
+  const row: Record<string, unknown> = {
+    user_id: userId,
+    job_id: jobId,
+    status,
+    applied_at,
+    updated_at: new Date().toISOString(),
+  };
+  if (extra.notes !== undefined) row.notes = extra.notes;
+  const { error } = await db.from("applications").upsert(row, { onConflict: "user_id,job_id" });
+  if (error) return error.message;
+  if (prev?.status !== status) {
+    await db.from("application_events").insert({ user_id: userId, job_id: jobId, status });
+  }
+  return null;
+}
+
 export async function setStatus(jobId: string, status: Status | "") {
   const { supabase, user } = await requireUser();
   if (status === "") {
     await supabase.from("applications").delete().eq("user_id", user.id).eq("job_id", jobId);
   } else {
-    if (!STATUSES.some((s) => s.id === status)) throw new Error("bad status");
-    const { data: prev } = await supabase
-      .from("applications")
-      .select("applied_at")
-      .eq("user_id", user.id)
-      .eq("job_id", jobId)
-      .maybeSingle();
-    const applied_at = prev?.applied_at ?? (status !== "saved" ? today() : null);
-    await supabase.from("applications").upsert(
-      { user_id: user.id, job_id: jobId, status, applied_at, updated_at: new Date().toISOString() },
-      { onConflict: "user_id,job_id" },
-    );
+    await writeApplication(supabase, user.id, jobId, status);
   }
   revalidatePath("/", "layout");
 }
 
 export async function saveApplication(jobId: string, _: FormState, form: FormData): Promise<FormState> {
   const { supabase, user } = await requireUser();
-  const status = String(form.get("status") ?? "saved") as Status;
-  const appliedAt = String(form.get("applied_at") ?? "") || null;
-  const { error } = await supabase.from("applications").upsert(
-    {
-      user_id: user.id,
-      job_id: jobId,
-      status,
-      applied_at: appliedAt,
-      notes: String(form.get("notes") ?? ""),
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id,job_id" },
-  );
-  if (error) return { error: error.message };
+  const err = await writeApplication(supabase, user.id, jobId, String(form.get("status") ?? "saved") as Status, {
+    applied_at: String(form.get("applied_at") ?? "") || null,
+    notes: String(form.get("notes") ?? ""),
+  });
+  if (err) return { error: err };
   revalidatePath("/", "layout");
   return { ok: "저장했어요." };
 }
@@ -162,4 +177,64 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   const n = await scoreJobs(supabase, jobs ?? [], [{ id: user.id, keywords }]);
   revalidatePath("/", "layout");
   return { ok: `저장했어요. 공고 ${n}개 적합도를 다시 계산했어요.` };
+}
+
+/* ---------- rounds (each company's own steps) ---------- */
+
+export async function addRound(jobId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { supabase, user } = await requireUser();
+  const name = String(form.get("name") ?? "").trim();
+  if (!name) return { error: "단계 이름을 넣어주세요." };
+  const kind = String(form.get("kind") || "interview") as RoundKind;
+  const result = String(form.get("result") || "pending") as RoundResult;
+  const { data: last } = await supabase
+    .from("application_rounds")
+    .select("seq")
+    .eq("user_id", user.id)
+    .eq("job_id", jobId)
+    .order("seq", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { error } = await supabase.from("application_rounds").insert({
+    user_id: user.id,
+    job_id: jobId,
+    seq: (last?.seq ?? 0) + 1,
+    kind: ["test", "interview", "other"].includes(kind) ? kind : "other",
+    name: name.slice(0, 80),
+    date: String(form.get("date") ?? "") || null,
+    result: ["pending", "passed", "failed"].includes(result) ? result : "pending",
+  });
+  if (error) return { error: error.message };
+  await syncStatusFromRounds(supabase, user.id, jobId);
+  revalidatePath("/", "layout");
+  return { ok: "추가했어요." };
+}
+
+export async function setRoundResult(roundId: string, jobId: string, result: RoundResult) {
+  const { supabase, user } = await requireUser();
+  await supabase.from("application_rounds").update({ result }).eq("id", roundId).eq("user_id", user.id);
+  await syncStatusFromRounds(supabase, user.id, jobId);
+  revalidatePath("/", "layout");
+}
+
+export async function deleteRound(roundId: string, jobId: string) {
+  const { supabase, user } = await requireUser();
+  await supabase.from("application_rounds").delete().eq("id", roundId).eq("user_id", user.id);
+  await syncStatusFromRounds(supabase, user.id, jobId);
+  revalidatePath("/", "layout");
+}
+
+/** A failed round means rejected; any round means past 서류. Offer/withdrawn are left alone. */
+async function syncStatusFromRounds(db: Db, userId: string, jobId: string) {
+  const [{ data: app }, { data: rounds }] = await Promise.all([
+    db.from("applications").select("status").eq("user_id", userId).eq("job_id", jobId).maybeSingle(),
+    db.from("application_rounds").select("result").eq("user_id", userId).eq("job_id", jobId),
+  ]);
+  const current = (app?.status ?? "saved") as Status;
+  if (current === "offer" || current === "withdrawn") return;
+  let next: Status = current;
+  if ((rounds ?? []).some((r) => r.result === "failed")) next = "rejected";
+  else if ((rounds ?? []).length) next = "in_progress";
+  else if (current === "in_progress" || current === "rejected") next = "applied";
+  if (next !== current || !app) await writeApplication(db, userId, jobId, next);
 }

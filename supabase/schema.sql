@@ -49,13 +49,38 @@ create table if not exists public.job_scores (
 create table if not exists public.applications (
   user_id uuid not null references auth.users on delete cascade,
   job_id uuid not null references public.jobs on delete cascade,
+  -- coarse state; the actual steps (OA, Superday, GSAT, 임원면접 …) live in application_rounds
   status text not null default 'saved'
-    check (status in ('saved','applied','oa','interview','offer','rejected','withdrawn')),
+    check (status in ('saved','applied','in_progress','offer','rejected','withdrawn')),
   applied_at date,
   notes text not null default '',
   updated_at timestamptz not null default now(),
   primary key (user_id, job_id)
 );
+
+-- Each company's own steps, in order: tests, interviews, anything else
+create table if not exists public.application_rounds (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade,
+  job_id uuid not null references public.jobs on delete cascade,
+  seq int not null default 1,
+  kind text not null default 'interview' check (kind in ('test','interview','other')),
+  name text not null,
+  date date,
+  result text not null default 'pending' check (result in ('pending','passed','failed')),
+  created_at timestamptz not null default now()
+);
+create index if not exists rounds_app_idx on public.application_rounds(user_id, job_id, seq);
+
+-- Every status change, for activity feeds and charts over time
+create table if not exists public.application_events (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  job_id uuid not null references public.jobs on delete cascade,
+  status text not null,
+  at timestamptz not null default now()
+);
+create index if not exists app_events_user_idx on public.application_events(user_id, at desc);
 
 -- New auth user → profile row
 create or replace function public.handle_new_user() returns trigger
@@ -76,6 +101,19 @@ alter table public.profiles enable row level security;
 alter table public.jobs enable row level security;
 alter table public.job_scores enable row level security;
 alter table public.applications enable row level security;
+alter table public.application_events enable row level security;
+alter table public.application_rounds enable row level security;
+
+drop policy if exists "rounds read" on public.application_rounds;
+create policy "rounds read" on public.application_rounds for select to authenticated using (true);
+drop policy if exists "rounds write own" on public.application_rounds;
+create policy "rounds write own" on public.application_rounds for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "events read" on public.application_events;
+create policy "events read" on public.application_events for select to authenticated using (true);
+drop policy if exists "events insert own" on public.application_events;
+create policy "events insert own" on public.application_events for insert to authenticated with check (user_id = auth.uid());
 
 drop policy if exists "profiles read" on public.profiles;
 create policy "profiles read" on public.profiles for select to authenticated using (true);
