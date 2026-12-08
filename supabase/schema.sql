@@ -1,0 +1,102 @@
+-- Job Tracker schema. Run once in Supabase → SQL Editor.
+
+create extension if not exists pgcrypto;
+
+-- People using the tracker (you + friends)
+create table if not exists public.profiles (
+  id uuid primary key references auth.users on delete cascade,
+  display_name text not null,
+  cv_text text not null default '',
+  keywords text[] not null default '{}',
+  created_at timestamptz not null default now()
+);
+
+-- Shared pool of postings
+create table if not exists public.jobs (
+  id uuid primary key default gen_random_uuid(),
+  url text not null unique,
+  source text not null,               -- greenhouse | lever | ashby | linkedin | indeed | saramin | jobkorea | wanted | linkareer | company | manual
+  company text not null,
+  title text not null,
+  location text,
+  region text not null default 'Other' check (region in ('UK','KR','Other')),
+  category text not null default 'Other', -- SWE | ML | Data | Research | PM | Consulting | Other
+  description text,
+  requirements text[] not null default '{}',
+  deadline date,
+  posted_at date,
+  status text not null default 'open' check (status in ('open','closed')),
+  added_by uuid references auth.users on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists jobs_region_idx on public.jobs(region);
+create index if not exists jobs_company_idx on public.jobs(company);
+
+-- Fit score per person per job
+create table if not exists public.job_scores (
+  job_id uuid not null references public.jobs on delete cascade,
+  user_id uuid not null references auth.users on delete cascade,
+  score int not null check (score between 0 and 100),
+  reasons text not null default '',
+  gaps text not null default '',
+  scored_by text not null default 'heuristic', -- heuristic | claude
+  updated_at timestamptz not null default now(),
+  primary key (job_id, user_id)
+);
+
+-- Each person's application state
+create table if not exists public.applications (
+  user_id uuid not null references auth.users on delete cascade,
+  job_id uuid not null references public.jobs on delete cascade,
+  status text not null default 'saved'
+    check (status in ('saved','applied','oa','interview','offer','rejected','withdrawn')),
+  applied_at date,
+  notes text not null default '',
+  updated_at timestamptz not null default now(),
+  primary key (user_id, job_id)
+);
+
+-- New auth user → profile row
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, display_name)
+  values (new.id, coalesce(new.raw_user_meta_data->>'display_name', split_part(new.email, '@', 1)))
+  on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Row level security: everyone signed in can read everything (so friends can compare),
+-- but each person only writes their own scores, applications and profile.
+alter table public.profiles enable row level security;
+alter table public.jobs enable row level security;
+alter table public.job_scores enable row level security;
+alter table public.applications enable row level security;
+
+drop policy if exists "profiles read" on public.profiles;
+create policy "profiles read" on public.profiles for select to authenticated using (true);
+drop policy if exists "profiles update own" on public.profiles;
+create policy "profiles update own" on public.profiles for update to authenticated using (id = auth.uid());
+
+drop policy if exists "jobs read" on public.jobs;
+create policy "jobs read" on public.jobs for select to authenticated using (true);
+drop policy if exists "jobs insert" on public.jobs;
+create policy "jobs insert" on public.jobs for insert to authenticated with check (added_by = auth.uid());
+drop policy if exists "jobs update" on public.jobs;
+create policy "jobs update" on public.jobs for update to authenticated using (true);
+
+drop policy if exists "scores read" on public.job_scores;
+create policy "scores read" on public.job_scores for select to authenticated using (true);
+drop policy if exists "scores write own" on public.job_scores;
+create policy "scores write own" on public.job_scores for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "apps read" on public.applications;
+create policy "apps read" on public.applications for select to authenticated using (true);
+drop policy if exists "apps write own" on public.applications;
+create policy "apps write own" on public.applications for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());

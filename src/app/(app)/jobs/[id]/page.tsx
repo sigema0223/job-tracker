@@ -1,0 +1,120 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { loadMe } from "@/lib/data";
+import type { Application, Job, Score } from "@/lib/constants";
+import { Deadline, REGION_LABEL, StatusText } from "@/components/bits";
+import ApplicationForm from "@/components/ApplicationForm";
+
+export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const me = await loadMe();
+  if (!me) notFound();
+  const { supabase, user } = me;
+
+  const [{ data: job }, { data: score }, { data: apps }, { data: people }] = await Promise.all([
+    supabase.from("jobs").select("*").eq("id", id).maybeSingle(),
+    supabase.from("job_scores").select("*").eq("job_id", id).eq("user_id", user.id).maybeSingle(),
+    supabase.from("applications").select("*").eq("job_id", id),
+    supabase.from("profiles").select("id,display_name"),
+  ]);
+  if (!job) notFound();
+  const j = job as Job;
+  const s = score as Score | null;
+  const all = (apps ?? []) as Application[];
+  const mine = all.find((a) => a.user_id === user.id);
+  const names = new Map((people ?? []).map((p) => [p.id, p.display_name as string]));
+  const others = all.filter((a) => a.user_id !== user.id);
+  const safeUrl = /^https:\/\//.test(j.url) ? j.url : undefined;
+
+  return (
+    <>
+      <div className="head">
+        <div>
+          <div className="sub" style={{ marginTop: 0, marginBottom: 6 }}>
+            <Link href="/" className="link">공고</Link> / {j.company}
+          </div>
+          <h1>{j.title}</h1>
+          <div className="sub">
+            {j.company} · {j.location ?? REGION_LABEL[j.region]} · {j.category}
+            {j.status === "closed" && " · 마감됨"}
+          </div>
+        </div>
+        {safeUrl && (
+          <a className="btn primary" href={safeUrl} target="_blank" rel="noopener noreferrer">
+            공고 열기 ↗
+          </a>
+        )}
+      </div>
+
+      <div className="grid2">
+        <div>
+          <div className="card">
+            <h2>요구사항</h2>
+            {j.requirements?.length ? (
+              <ul className="req">
+                {j.requirements.map((r, i) => <li key={i}>{r}</li>)}
+              </ul>
+            ) : (
+              <p className="dim" style={{ margin: 0 }}>정리된 요구사항이 아직 없어요. 다음 수집 때 본문에서 뽑아 채워져요.</p>
+            )}
+          </div>
+          {j.description && (
+            <div className="card">
+              <h2>공고 본문</h2>
+              <div className="desc">{j.description}</div>
+            </div>
+          )}
+        </div>
+
+        <aside>
+          <div className="card">
+            <h2>내 적합도</h2>
+            {s ? (
+              <>
+                <div className="bigfit">{s.score}<span className="dim" style={{ fontSize: 16, fontWeight: 500 }}> / 100</span></div>
+                <p style={{ margin: "10px 0 4px" }}>{s.reasons}</p>
+                {s.gaps && <p className="dim" style={{ margin: 0 }}>보완할 점: {s.gaps}</p>}
+                <p className="dim" style={{ margin: "8px 0 0", fontSize: 12 }}>
+                  {s.scored_by === "claude" ? "Claude가 CV를 읽고 매긴 점수" : "키워드 기준 자동 점수"}
+                </p>
+              </>
+            ) : (
+              <p className="dim" style={{ margin: 0 }}>아직 점수가 없어요.</p>
+            )}
+          </div>
+
+          <div className="card">
+            <h2>내 지원</h2>
+            <ApplicationForm jobId={j.id} status={mine?.status ?? "saved"} appliedAt={mine?.applied_at ?? ""} notes={mine?.notes ?? ""} />
+          </div>
+
+          <div className="card">
+            <h2>정보</h2>
+            <dl className="kv">
+              <dt>마감</dt><dd><Deadline date={j.deadline} /> <span className="dim">{j.deadline ?? ""}</span></dd>
+              <dt>지역</dt><dd>{REGION_LABEL[j.region]}</dd>
+              <dt>출처</dt><dd>{j.source}</dd>
+              <dt>등록</dt><dd className="num">{j.created_at.slice(0, 10)}</dd>
+            </dl>
+          </div>
+
+          <div className="card">
+            <h2>친구들</h2>
+            {others.length ? (
+              <dl className="kv">
+                {others.map((a) => (
+                  <div key={a.user_id} style={{ display: "contents" }}>
+                    <dt>{names.get(a.user_id) ?? "?"}</dt>
+                    <dd><StatusText status={a.status} /> <span className="dim num">{a.applied_at ?? ""}</span></dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="dim" style={{ margin: 0 }}>아직 아무도 표시하지 않았어요.</p>
+            )}
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}

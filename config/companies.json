@@ -1,0 +1,27 @@
+{
+  "_help": "Companies whose public job boards are fetched daily. ats: greenhouse | lever | ashby. slug: the name in the board URL (boards.greenhouse.io/<slug>, jobs.lever.co/<slug>, jobs.ashbyhq.com/<slug>). A wrong slug just shows 'not found' in the Actions log and is skipped.",
+  "filters": {
+    "title_include": "engineer|developer|software|machine learning|\\bml\\b|\\bai\\b|research|scientist|data|graduate|new grad|early career|swe|sde|technolog|analyst|개발|엔지니어|연구|데이터",
+    "title_exclude": "senior|sr\\.|staff|principal|lead|manager|director|head of|vp|intern\\b|internship|contract",
+    "location_include": "london|united kingdom|\\buk\\b|england|cambridge|oxford|remote|emea|europe|seoul|korea|서울|판교|경기|한국"
+  },
+  "companies": [
+    { "company": "Anthropic", "ats": "greenhouse", "slug": "anthropic" },
+    { "company": "Scale AI", "ats": "greenhouse", "slug": "scaleai" },
+    { "company": "Stripe", "ats": "greenhouse", "slug": "stripe" },
+    { "company": "Databricks", "ats": "greenhouse", "slug": "databricks" },
+    { "company": "Cloudflare", "ats": "greenhouse", "slug": "cloudflare" },
+    { "company": "Figma", "ats": "greenhouse", "slug": "figma" },
+    { "company": "Monzo", "ats": "greenhouse", "slug": "monzo" },
+    { "company": "Google DeepMind", "ats": "greenhouse", "slug": "deepmind" },
+    { "company": "Coupang", "ats": "greenhouse", "slug": "coupang" },
+    { "company": "Palantir", "ats": "lever", "slug": "palantir" },
+    { "company": "Mistral AI", "ats": "lever", "slug": "mistral" },
+    { "company": "OpenAI", "ats": "ashby", "slug": "openai" },
+    { "company": "Cohere", "ats": "ashby", "slug": "cohere" },
+    { "company": "ElevenLabs", "ats": "ashby", "slug": "elevenlabs" },
+    { "company": "Synthesia", "ats": "ashby", "slug": "synthesia" },
+    { "company": "Notion", "ats": "ashby", "slug": "notion" },
+    { "company": "Ramp", "ats": "ashby", "slug": "ramp" }
+  ]
+}

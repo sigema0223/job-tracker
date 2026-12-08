@@ -1,36 +1,69 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Job Tracker
 
-## Getting Started
+영국·한국 신입 SWE / ML / 테크 직무 공고를 한곳에 모아서 적합도를 보고, 지원 상태를 관리하고, 친구와 비교하는 개인용 트래커예요.
 
-First, run the development server:
+- **공고**: 회사 채용 페이지(Greenhouse·Lever·Ashby)는 GitHub Actions가 매일 자동으로 수집하고, LinkedIn·Indeed·사람인·잡코리아·원티드·링커리어·국내 공채 페이지는 Claude 데스크탑 앱 예약 작업이 브라우저로 수집해요. 직접 추가할 수도 있어요.
+- **적합도**: 처음엔 키워드 기준으로 자동 계산되고, 브라우저 수집 때 Claude가 CV를 읽고 근거와 함께 다시 매겨요.
+- **지원 관리**: 관심 → 지원함 → 코테·OA → 면접 → 오퍼/불합격 단계, 지원일, 메모.
+- **비교**: 초대한 친구와 회사별 지원 단계를 나란히 봐요. 각자 자기 기록만 수정할 수 있어요.
+- **입장**: 초대 코드가 있어야 가입할 수 있어요(Supabase 공개 가입은 꺼두고 서버에서만 계정을 만들어요).
 
+스택: Next.js 15 · Supabase(Postgres, Auth, RLS) · Vercel · GitHub Actions. 전부 무료 플랜으로 돌아가요.
+
+---
+
+## 설치 (한 번만, 15분 정도)
+
+### 1. Supabase
+1. https://supabase.com 에 가입하고 **New project**를 만들어요(Region은 London 또는 Seoul).
+2. **SQL Editor**에서 `supabase/schema.sql` 내용을 붙여넣고 **Run**을 눌러요.
+3. **Authentication → Sign In / Providers**에서 **Allow new users to sign up**을 꺼요. 가입은 초대 코드를 거쳐서만 돼요.
+4. **Project Settings → API**에서 `Project URL`, `anon public` 키, `service_role` 키를 확인해요(다음 단계에서 써요).
+
+### 2. GitHub
+이 폴더를 **비공개(private)** 저장소로 올려요.
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git remote add origin https://github.com/<아이디>/job-tracker.git
+git push -u origin main
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 3. Vercel
+1. https://vercel.com 에 GitHub 계정으로 가입하고 **Add New → Project**에서 저장소를 골라요.
+2. **Environment Variables**에 `.env.example`의 다섯 개를 넣어요.
+   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`: 1-4에서 본 값
+   - `INVITE_CODES`: 아무 문자열, 쉼표로 여러 개(예: `hyun-2027,friend-ab12`)
+   - `INGEST_SECRET`: 긴 랜덤 문자열(`openssl rand -hex 32`로 만들어요)
+3. **Deploy**를 누르면 `https://<이름>.vercel.app` 주소가 생겨요.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 4. 자동 수집 켜기
+GitHub 저장소 → **Settings → Secrets and variables → Actions → New repository secret**에 두 개를 넣어요.
+- `SITE_URL`: Vercel 주소(예: `https://job-tracker-xxx.vercel.app`)
+- `INGEST_SECRET`: Vercel에 넣은 것과 같은 값
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+그다음 **Actions → Collect jobs → Run workflow**를 한 번 눌러서 첫 수집을 돌려요. 그 뒤로는 매일 자동으로 돌아요.
 
-## Learn More
+### 5. 가입하고 CV 넣기
+사이트의 `/signup`에서 초대 코드로 가입하고 **설정**에 CV 텍스트와 키워드를 붙여넣어요. 친구에게는 사이트 주소와 초대 코드를 보내면 돼요.
 
-To learn more about Next.js, take a look at the following resources:
+### 6. 브라우저 수집 (선택)
+`docs/browser-task.md`를 보세요. Claude 데스크탑 앱과 Claude in Chrome이 필요해요.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 수집 회사 바꾸기
+`config/companies.json`에 회사를 추가하거나 빼면 돼요. 채용 페이지 주소가
+`boards.greenhouse.io/<slug>`, `jobs.lever.co/<slug>`, `jobs.ashbyhq.com/<slug>` 꼴이면 자동 수집이 돼요.
+slug가 틀리면 Actions 로그에 `not found`로 나오고 그 회사만 건너뛰어요.
+Google·Meta·Amazon·삼성처럼 자체 채용 사이트를 쓰는 회사는 브라우저 수집으로 잡아요.
 
-## Deploy on Vercel
+## 로컬 실행
+```bash
+cp .env.example .env.local   # 값 채우기
+npm install
+npm run dev
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 알아둘 것
+- Supabase 무료 프로젝트는 일주일 동안 요청이 없으면 일시 정지되는데, 매일 수집이 돌면 정지되지 않아요.
+- Vercel Hobby 플랜은 개인·비상업 용도로만 쓸 수 있어요.
+- 수집 API(`/api/ingest`, `/api/profiles`)는 `INGEST_SECRET`이 있어야만 호출돼요. 이 값은 저장소에 커밋하지 마세요.
