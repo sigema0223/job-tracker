@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadMe } from "@/lib/data";
-import { stageLabel, type Application, type Job, type Round, type Score } from "@/lib/constants";
+import { stageLabel, type Application, type Company, type Job, type Round, type Score } from "@/lib/constants";
 import { Deadline, REGION_LABEL, StatusText } from "@/components/bits";
 import ApplicationForm from "@/components/ApplicationForm";
 import RoundsEditor from "@/components/RoundsEditor";
@@ -23,6 +23,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const myRounds = rounds.filter((r) => r.user_id === user.id);
   if (!job) notFound();
   const j = job as Job;
+  const { data: co } = await supabase.from("companies").select("*").eq("name", j.company).maybeSingle();
+  const company = co as Company | null;
   const s = score as Score | null;
   const all = (apps ?? []) as Application[];
   const mine = all.find((a) => a.user_id === user.id);
@@ -52,6 +54,28 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
       <div className="grid2">
         <div>
+          <div className="card glance">
+            <div className="glance-co">
+              <b>{j.company}</b>
+              {company?.one_liner ? <span> · {company.one_liner}</span> : <span className="dim"> · 회사 소개는 다음 수집 때 채워져요</span>}
+              {(company?.industry || company?.size) && (
+                <div className="dim" style={{ fontSize: 13, marginTop: 2 }}>{[company.industry, company.size].filter(Boolean).join(" · ")}</div>
+              )}
+            </div>
+            {j.summary?.length ? (
+              <ul className="glance-sum">
+                {j.summary.map((x, i) => <li key={i}>{x}</li>)}
+              </ul>
+            ) : (
+              <p className="dim" style={{ margin: "10px 0 0" }}>3줄 요약은 다음 수집 때 채워져요. 지금은 아래 요구사항과 본문을 보세요.</p>
+            )}
+            {(j.tags?.length > 0 || j.salary) && (
+              <div className="tags" style={{ marginTop: 10 }}>
+                {j.salary && <span className="chip strong">{j.salary}</span>}
+                {j.tags.map((t) => <span key={t} className="chip">{t}</span>)}
+              </div>
+            )}
+          </div>
           {mine && mine.status !== "saved" && (
             <div className="card">
               <h2>
@@ -71,10 +95,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             )}
           </div>
           {j.description && (
-            <div className="card">
-              <h2>공고 본문</h2>
-              <div className="desc">{j.description}</div>
-            </div>
+            <details className="card">
+              <summary style={{ cursor: "pointer", fontWeight: 650 }}>공고 본문 전체 보기</summary>
+              <div className="desc" style={{ marginTop: 10 }}>{j.description}</div>
+            </details>
           )}
         </div>
 

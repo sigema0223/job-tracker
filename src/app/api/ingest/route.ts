@@ -10,7 +10,9 @@ export const dynamic = "force-dynamic";
  *   jobs: [{ url, source, company, title, location?, region?, category?, description?,
  *            requirements?: string[], deadline?: "YYYY-MM-DD", posted_at? }],
  *   scores?: [{ url, user: "<display name>", score, reasons?, gaps? }],   // Claude's scores
- *   boards?: [{ source, company, urls: string[] }]  // full current board: other open jobs get closed
+ *   boards?: [{ source, company, urls: string[] }],  // full current board: other open jobs get closed
+ *   summaries?: [{ url, summary: [3 short lines], tags?: string[], salary?, requirements? }],
+ *   companies?: [{ name, one_liner, industry?, size? }]
  * }
  */
 export async function POST(req: Request) {
@@ -26,7 +28,7 @@ export async function POST(req: Request) {
   }
 
   const db = createAdmin();
-  const result = { upserted: 0, scored: 0, closed: 0, claudeScores: 0, skipped: [] as string[] };
+  const result = { upserted: 0, scored: 0, closed: 0, claudeScores: 0, summaries: 0, companies: 0, skipped: [] as string[] };
 
   // 1. Jobs
   const clean = (body.jobs ?? [])
@@ -92,7 +94,35 @@ export async function POST(req: Request) {
     }
   }
 
-  // 4. Close postings that disappeared from a board
+  // 4. Short summaries / tags / salary for existing postings (only these fields change)
+  for (const x of body.summaries ?? []) {
+    if (typeof x?.url !== "string") continue;
+    const patch: Record<string, unknown> = {};
+    if (Array.isArray(x.summary)) patch.summary = x.summary.slice(0, 3).map((v) => String(v).slice(0, 160));
+    if (Array.isArray(x.tags)) patch.tags = x.tags.slice(0, 6).map((v) => String(v).slice(0, 24));
+    if (typeof x.salary === "string") patch.salary = x.salary.slice(0, 80) || null;
+    if (Array.isArray(x.requirements) && x.requirements.length) patch.requirements = x.requirements.slice(0, 12).map(String);
+    if (!Object.keys(patch).length) continue;
+    const { error } = await db.from("jobs").update(patch).eq("url", x.url);
+    if (!error) result.summaries++;
+  }
+
+  // 5. Company one-liners
+  const companies = (body.companies ?? [])
+    .filter((c) => c?.name && c?.one_liner)
+    .map((c) => ({
+      name: String(c.name).trim(),
+      one_liner: String(c.one_liner).slice(0, 140),
+      industry: c.industry ? String(c.industry).slice(0, 40) : null,
+      size: c.size ? String(c.size).slice(0, 40) : null,
+      updated_at: new Date().toISOString(),
+    }));
+  if (companies.length) {
+    await db.from("companies").upsert(companies, { onConflict: "name" });
+    result.companies = companies.length;
+  }
+
+  // 6. Close postings that disappeared from a board
   for (const b of body.boards ?? []) {
     if (!b?.source || !b?.company || !Array.isArray(b.urls)) continue;
     const { data: open } = await db
@@ -128,6 +158,8 @@ type IngestBody = {
   }[];
   scores?: { url: string; user: string; score: number; reasons?: string; gaps?: string }[];
   boards?: { source: string; company: string; urls: string[] }[];
+  summaries?: { url: string; summary?: string[]; tags?: string[]; salary?: string; requirements?: string[] }[];
+  companies?: { name: string; one_liner: string; industry?: string; size?: string }[];
 };
 
 const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);

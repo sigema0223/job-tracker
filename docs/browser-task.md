@@ -24,7 +24,8 @@ Go slowly: one page at a time, wait a few seconds between pages, first page of r
 1. Open a tab at {{SITE_URL}}/login (I am signed in already; if not, stop and tell me).
    In that tab, run with the javascript tool:
      fetch('/api/profiles', {headers:{authorization:'Bearer {{INGEST_SECRET}}'}}).then(r=>r.json())
-   This returns `profiles` (display_name, cv_text, keywords) and `known_urls`. Skip any posting whose URL is in known_urls.
+   This returns `profiles` (display_name, cv_text, keywords), `known_urls` (skip these on LinkedIn),
+   `needs_summary` (posting URLs that still need a short summary) and `companies_missing` (companies with no one-liner).
 
 2. Visit each search page below. From the result list, keep postings that are entry-level / new-grad / graduate
    / 신입 / 공채 / 0-2 years, in software engineering, ML/AI, data, research or tech roles (PM, tech consulting).
@@ -51,6 +52,19 @@ Go slowly: one page at a time, wait a few seconds between pages, first page of r
        body: JSON.stringify({ jobs:[{url,source,company,title,location,region,category,deadline,requirements,description}],
                               scores:[{url,user:<display_name>,score,reasons,gaps}] })}).then(r=>r.json())
 
-6. Close the tabs you opened. Finish with a short Korean summary: how many new postings per site, the top 5 by my score
+6. Make every posting quick to read. For each new LinkedIn posting from step 3 and each URL in `needs_summary`
+   (open it; these are public pages), write in Korean, plain and short:
+   - summary: exactly 3 lines, each under 60 characters:
+       1) 어느 팀/제품에서  2) 무슨 일을 하는지  3) 주로 쓰는 기술·필요한 것
+   - tags: up to 5 from this list only, when the posting clearly says so:
+       신입 가능, 졸업예정자 가능, 경력 1-2년, 비자 스폰서, 비자 스폰서 없음, 원격, 하이브리드, 출근, 영어 필수, 한국어 필수, 정규직, 계약직
+   - salary: only if the posting states it (e.g. "£45k–55k", "연 5,000만원"), else omit.
+   For each name in `companies_missing` (and any new company), write one_liner (Korean, under 50 characters, what the company does),
+   industry (e.g. AI, 핀테크, 이커머스, 반도체, 투자은행) and size (스타트업 / 중견 / 대기업·빅테크).
+   Send them in the tracker tab (batches of 20):
+     fetch('/api/ingest', {method:'POST', headers:{'content-type':'application/json', authorization:'Bearer {{INGEST_SECRET}}'},
+       body: JSON.stringify({ summaries:[{url,summary,tags,salary}], companies:[{name,one_liner,industry,size}] })}).then(r=>r.json())
+
+7. Close the tabs you opened. Finish with a short Korean summary: how many new postings per site, the top 5 by my score
    (company · title · score), and any site that blocked you or asked for a login/captcha (do not try to get around it).
 ```

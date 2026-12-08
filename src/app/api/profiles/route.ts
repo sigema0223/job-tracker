@@ -15,6 +15,15 @@ export async function GET(req: Request) {
   }
   const db = createAdmin();
   const { data: profiles } = await db.from("profiles").select("display_name,cv_text,keywords");
-  const { data: jobs } = await db.from("jobs").select("url").eq("status", "open").limit(5000);
-  return NextResponse.json({ profiles: profiles ?? [], known_urls: (jobs ?? []).map((j) => j.url) });
+  const { data: jobs } = await db.from("jobs").select("url,company,summary").eq("status", "open").limit(5000);
+  const { data: companies } = await db.from("companies").select("name");
+  const known = new Set((companies ?? []).map((c) => c.name));
+  const open = jobs ?? [];
+  return NextResponse.json({
+    profiles: profiles ?? [],
+    known_urls: open.map((j) => j.url),
+    // postings still missing a short summary (oldest first is fine; the task does up to 40 a day)
+    needs_summary: open.filter((j) => !j.summary?.length).slice(0, 40).map((j) => j.url),
+    companies_missing: [...new Set(open.map((j) => j.company))].filter((c) => !known.has(c)).slice(0, 30),
+  });
 }

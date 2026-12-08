@@ -3,7 +3,7 @@ import { stageLabel } from "@/lib/constants";
 import JobsBoard, { type Row } from "@/components/JobsBoard";
 
 export default async function JobsPage() {
-  const { me, jobs, myScores, apps, rounds, people } = await loadBoard();
+  const { me, jobs, myScores, apps, rounds, people, companies } = await loadBoard();
   const names = new Map(people.map((p) => [p.id, p.display_name]));
 
   const rows: Row[] = jobs.map((j) => {
@@ -21,6 +21,8 @@ export default async function JobsPage() {
       url: j.url,
       title: j.title,
       company: j.company,
+      oneLiner: companies.get(j.company)?.one_liner ?? "",
+      tags: j.tags ?? [],
       location: j.location,
       region: j.region,
       category: j.category,

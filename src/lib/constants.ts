@@ -103,11 +103,16 @@ export type Job = {
   category: string;
   description: string | null;
   requirements: string[];
+  summary: string[];
+  tags: string[];
+  salary: string | null;
   deadline: string | null;
   posted_at: string | null;
   status: "open" | "closed";
   created_at: string;
 };
+
+export type Company = { name: string; one_liner: string; industry: string | null; size: string | null };
 
 export type Application = {
   user_id: string;

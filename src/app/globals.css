@@ -196,3 +196,17 @@ th a[aria-current="true"] { color: var(--ink); font-weight: 650; }
   .colx span:nth-child(odd) { visibility: hidden; }
   .hbar { grid-template-columns: 84px minmax(0, 1fr) 36px 40px; }
 }
+
+/* at a glance */
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.chip { font-size: 12px; line-height: 20px; padding: 0 7px; border-radius: 10px; background: var(--hover); color: var(--ink-2); white-space: nowrap; }
+.chip.strong { background: var(--ink); color: var(--bg); }
+.glance { padding: 18px; }
+.glance-co { font-size: 15px; }
+.glance-sum { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.glance-sum li { padding-left: 14px; position: relative; font-size: 15px; line-height: 1.5; }
+.glance-sum li::before { content: ""; position: absolute; left: 0; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
+details.card > summary { list-style: none; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::after { content: " ▾"; color: var(--muted); }
+details.card[open] > summary::after { content: " ▴"; }

@@ -11,6 +11,8 @@ export type Row = {
   url: string;
   title: string;
   company: string;
+  oneLiner: string;
+  tags: string[];
   location: string | null;
   region: string;
   category: string;
@@ -59,7 +61,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
       if (cat !== "all" && r.category !== cat) return false;
       if (track === "untracked" && r.myStatus) return false;
       if (track === "tracked" && !r.myStatus) return false;
-      if (needle && !`${r.title} ${r.company} ${r.location ?? ""}`.toLowerCase().includes(needle)) return false;
+      if (needle && !`${r.title} ${r.company} ${r.location ?? ""} ${r.tags.join(" ")} ${r.oneLiner}`.toLowerCase().includes(needle)) return false;
       return true;
     });
     out.sort((a, b) => {
@@ -98,7 +100,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
           <option value="new">최신순</option>
           <option value="deadline">마감 임박순</option>
         </select>
-        <input id="f-q" className="search" placeholder="회사, 직무, 지역 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input id="f-q" className="search" placeholder="회사, 직무, 지역, 태그 검색" value={q} onChange={(e) => setQ(e.target.value)} />
         <label className="dim" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
           <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> 마감 포함
         </label>
@@ -124,7 +126,13 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
                 <td title={r.reasons}><Fit score={r.score} /></td>
                 <td>
                   <Link href={`/jobs/${r.id}`} className="role">{r.title}</Link>
-                  <span className="co">{r.company} · {r.category}</span>
+                  <span className="co">
+                    <b style={{ fontWeight: 550 }}>{r.company}</b>
+                    {r.oneLiner ? ` · ${r.oneLiner}` : ` · ${r.category}`}
+                  </span>
+                  {r.tags.length > 0 && (
+                    <span className="tags">{r.tags.slice(0, 3).map((t) => <span key={t} className="chip">{t}</span>)}</span>
+                  )}
                 </td>
                 <td className="hide-m">
                   <span className="tag">{REGION_LABEL[r.region] ?? r.region}</span>{" "}

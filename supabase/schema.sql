@@ -23,6 +23,9 @@ create table if not exists public.jobs (
   category text not null default 'Other', -- SWE | ML | Data | Research | PM | Consulting | Other
   description text,
   requirements text[] not null default '{}',
+  summary text[] not null default '{}',   -- 3 short lines: team, what you do, stack (filled by Claude)
+  tags text[] not null default '{}',      -- e.g. 신입 가능, 비자 스폰서, 하이브리드
+  salary text,
   deadline date,
   posted_at date,
   status text not null default 'open' check (status in ('open','closed')),
@@ -32,6 +35,15 @@ create table if not exists public.jobs (
 );
 create index if not exists jobs_region_idx on public.jobs(region);
 create index if not exists jobs_company_idx on public.jobs(company);
+
+-- One line about each company, shared by all its postings (filled by Claude)
+create table if not exists public.companies (
+  name text primary key,
+  one_liner text not null default '',
+  industry text,
+  size text,
+  updated_at timestamptz not null default now()
+);
 
 -- Fit score per person per job
 create table if not exists public.job_scores (
@@ -99,6 +111,9 @@ create trigger on_auth_user_created after insert on auth.users
 -- but each person only writes their own scores, applications and profile.
 alter table public.profiles enable row level security;
 alter table public.jobs enable row level security;
+alter table public.companies enable row level security;
+drop policy if exists "companies read" on public.companies;
+create policy "companies read" on public.companies for select to authenticated using (true);
 alter table public.job_scores enable row level security;
 alter table public.applications enable row level security;
 alter table public.application_events enable row level security;
