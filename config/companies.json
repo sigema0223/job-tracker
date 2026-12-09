@@ -2,7 +2,7 @@
   "_help": "Companies whose public job boards are fetched daily. ats: greenhouse | lever | ashby. slug: the name in the board URL (boards.greenhouse.io/<slug>, jobs.lever.co/<slug>, jobs.ashbyhq.com/<slug>). A wrong slug just shows 'not found' in the Actions log and is skipped.",
   "filters": {
     "title_include": "engineer|developer|software|machine learning|\\bml\\b|\\bai\\b|research|scientist|data|graduate|new grad|early career|swe|sde|technolog|analyst|개발|엔지니어|연구|데이터",
-    "title_exclude": "senior|sr\\.|staff|principal|lead|manager|director|head of|vp|intern\\b|internship|contract",
+    "title_exclude": "senior|sr\\.|staff|principal|lead|manager|director|head of|vp",
     "location_include": "london|united kingdom|\\buk\\b|england|cambridge|oxford|remote|emea|europe|seoul|korea|서울|판교|경기|한국"
   },
   "companies": [
