@@ -1,7 +1,9 @@
 @import "tailwindcss";
 
-/* Quiet, table-first UI: one neutral ramp, ink for emphasis, colour only for status. */
+/* Quiet, table-first UI: one neutral ramp, ink for emphasis, colour only for status.
+   Jua (주아체) for the voice: logo, page titles, big numbers, ranks. Pretendard for everything you read. */
 :root {
+  --display: "Jua", "Pretendard Variable", Pretendard, sans-serif;
   --bg: #ffffff;
   --panel: #fafafa;
   --hover: #f4f4f5;
@@ -213,3 +215,11 @@ details.card[open] > summary::after { content: " ▴"; }
 .chip.pay { background: none; border: 1px solid var(--line-2); color: var(--ink); font-variant-numeric: tabular-nums; }
 .paybox { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
 .paybox b { font-size: 16px; font-variant-numeric: tabular-nums; }
+
+/* display face */
+.brand, h1, .stat b, .bigfit, .rank { font-family: var(--display); font-weight: 400; letter-spacing: 0; }
+.brand { font-size: 19px; }
+h1 { font-size: 28px; line-height: 1.15; }
+.stat b { font-size: 24px; }
+.bigfit { font-size: 46px; }
+.rank { font-size: 18px; }
