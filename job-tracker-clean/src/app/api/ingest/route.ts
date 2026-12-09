@@ -1,0 +1,195 @@
+import { NextResponse } from "next/server";
+import { createAdmin } from "@/lib/supabase/server";
+import { scoreJobs } from "@/lib/scoring";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * POST /api/ingest  (Authorization: Bearer INGEST_SECRET)
+ * {
+ *   jobs: [{ url, source, company, title, location?, region?, category?, description?,
+ *            requirements?: string[], deadline?: "YYYY-MM-DD", posted_at? }],
+ *   scores?: [{ url, user: "<display name>", score, reasons?, gaps? }],   // Claude's scores
+ *   boards?: [{ source, company, urls: string[] }],  // full current board: other open jobs get closed
+ *   summaries?: [{ url, summary: [3 short lines], tags?: string[], salary?, requirements? }],
+ *   companies?: [{ name, one_liner?, industry?, size?, pay_estimate?, pay_source?, pay_url? }]
+ * }
+ */
+export async function POST(req: Request) {
+  const secret = process.env.INGEST_SECRET;
+  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+  let body: IngestBody;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "invalid json" }, { status: 400 });
+  }
+
+  const db = createAdmin();
+  const result = { upserted: 0, scored: 0, closed: 0, claudeScores: 0, summaries: 0, companies: 0, skipped: [] as string[] };
+
+  // 1. Jobs
+  const clean = (body.jobs ?? [])
+    .filter((j) => {
+      const ok = typeof j.url === "string" && /^https:\/\//.test(j.url) && j.company && j.title && j.source;
+      if (!ok) result.skipped.push(String(j?.url ?? "(no url)"));
+      return ok;
+    })
+    .map((j) => ({
+      url: j.url.trim(),
+      source: String(j.source).toLowerCase(),
+      company: String(j.company).trim(),
+      title: String(j.title).trim(),
+      location: j.location ?? null,
+      region: ["UK", "KR", "Other"].includes(j.region ?? "") ? j.region : guessRegion(j.location ?? ""),
+      category: j.category ?? guessCategory(j.title),
+      description: j.description ? String(j.description).slice(0, 20000) : null,
+      requirements: Array.isArray(j.requirements) ? j.requirements.slice(0, 30).map(String) : [],
+      deadline: isDate(j.deadline) ? j.deadline : null,
+      posted_at: isDate(j.posted_at) ? j.posted_at : null,
+      status: "open",
+      updated_at: new Date().toISOString(),
+    }));
+
+  // de-duplicate by url within the batch
+  const byUrl = new Map(clean.map((j) => [j.url, j]));
+  const rows = [...byUrl.values()];
+  let saved: { id: string; url: string; title: string; description: string | null; requirements: string[]; category: string }[] = [];
+  for (let i = 0; i < rows.length; i += 200) {
+    const { data, error } = await db
+      .from("jobs")
+      .upsert(rows.slice(i, i + 200), { onConflict: "url" })
+      .select("id,url,title,description,requirements,category");
+    if (error) return NextResponse.json({ error: error.message, ...result }, { status: 500 });
+    saved = saved.concat(data ?? []);
+  }
+  result.upserted = saved.length;
+
+  // 2. Heuristic scores for everyone
+  const { data: profiles } = await db.from("profiles").select("id,display_name,keywords");
+  result.scored = await scoreJobs(db, saved, profiles ?? []);
+
+  // 3. Claude scores (override heuristics)
+  if (body.scores?.length && profiles?.length) {
+    const nameToId = new Map(profiles.map((p) => [p.display_name.toLowerCase(), p.id]));
+    const urls = [...new Set(body.scores.map((s) => s.url))];
+    const { data: jobRows } = await db.from("jobs").select("id,url").in("url", urls);
+    const urlToId = new Map((jobRows ?? []).map((j) => [j.url, j.id]));
+    const scoreRows = body.scores
+      .map((s) => ({
+        job_id: urlToId.get(s.url),
+        user_id: nameToId.get(String(s.user ?? "").toLowerCase()),
+        score: Math.max(0, Math.min(100, Math.round(Number(s.score)))),
+        reasons: String(s.reasons ?? "").slice(0, 2000),
+        gaps: String(s.gaps ?? "").slice(0, 2000),
+        scored_by: "claude",
+        updated_at: new Date().toISOString(),
+      }))
+      .filter((r) => r.job_id && r.user_id && Number.isFinite(r.score));
+    if (scoreRows.length) {
+      await db.from("job_scores").upsert(scoreRows, { onConflict: "job_id,user_id" });
+      result.claudeScores = scoreRows.length;
+    }
+  }
+
+  // 4. Short summaries / tags / salary for existing postings (only these fields change)
+  for (const x of body.summaries ?? []) {
+    if (typeof x?.url !== "string") continue;
+    const patch: Record<string, unknown> = {};
+    if (Array.isArray(x.summary)) patch.summary = x.summary.slice(0, 3).map((v) => String(v).slice(0, 160));
+    if (Array.isArray(x.tags)) patch.tags = x.tags.slice(0, 6).map((v) => String(v).slice(0, 24));
+    if (typeof x.salary === "string") patch.salary = x.salary.slice(0, 80) || null;
+    if (Array.isArray(x.requirements) && x.requirements.length) patch.requirements = x.requirements.slice(0, 12).map(String);
+    if (!Object.keys(patch).length) continue;
+    const { error } = await db.from("jobs").update(patch).eq("url", x.url);
+    if (!error) result.summaries++;
+  }
+
+  // 5. Company one-liners
+  // Only the fields that were sent are written, so a pay-only update keeps the one-liner and vice versa.
+  for (const c of body.companies ?? []) {
+    if (!c?.name) continue;
+    const row: Record<string, unknown> = { name: String(c.name).trim(), updated_at: new Date().toISOString() };
+    if (c.one_liner) row.one_liner = String(c.one_liner).slice(0, 140);
+    if (c.industry) row.industry = String(c.industry).slice(0, 40);
+    if (c.size) row.size = String(c.size).slice(0, 40);
+    if (c.pay_estimate) {
+      row.pay_estimate = String(c.pay_estimate).slice(0, 80);
+      row.pay_source = c.pay_source ? String(c.pay_source).slice(0, 120) : null;
+      row.pay_url = typeof c.pay_url === "string" && /^https:\/\//.test(c.pay_url) ? c.pay_url : null;
+      row.pay_checked = new Date().toISOString().slice(0, 10);
+    }
+    if (Object.keys(row).length <= 2) continue;
+    const { error } = await db.from("companies").upsert(row, { onConflict: "name" });
+    if (!error) result.companies++;
+  }
+
+  // 6. Close postings that disappeared from a board
+  for (const b of body.boards ?? []) {
+    if (!b?.source || !b?.company || !Array.isArray(b.urls)) continue;
+    const { data: open } = await db
+      .from("jobs")
+      .select("id,url")
+      .eq("source", b.source)
+      .eq("company", b.company)
+      .eq("status", "open");
+    const keep = new Set(b.urls);
+    const gone = (open ?? []).filter((j) => !keep.has(j.url)).map((j) => j.id);
+    if (gone.length) {
+      await db.from("jobs").update({ status: "closed" }).in("id", gone);
+      result.closed += gone.length;
+    }
+  }
+
+  return NextResponse.json(result);
+}
+
+type IngestBody = {
+  jobs?: {
+    url: string;
+    source: string;
+    company: string;
+    title: string;
+    location?: string;
+    region?: string;
+    category?: string;
+    description?: string;
+    requirements?: string[];
+    deadline?: string;
+    posted_at?: string;
+  }[];
+  scores?: { url: string; user: string; score: number; reasons?: string; gaps?: string }[];
+  boards?: { source: string; company: string; urls: string[] }[];
+  summaries?: { url: string; summary?: string[]; tags?: string[]; salary?: string; requirements?: string[] }[];
+  companies?: {
+    name: string;
+    one_liner?: string;
+    industry?: string;
+    size?: string;
+    pay_estimate?: string;
+    pay_source?: string;
+    pay_url?: string;
+  }[];
+};
+
+const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+function guessRegion(loc: string): "UK" | "KR" | "Other" {
+  const l = loc.toLowerCase();
+  if (/london|united kingdom|\buk\b|england|cambridge|manchester|edinburgh|oxford|bristol/.test(l)) return "UK";
+  if (/seoul|korea|서울|경기|판교|성남|대전|부산|한국|인천|수원/.test(l)) return "KR";
+  return "Other";
+}
+
+function guessCategory(title: string) {
+  const t = title.toLowerCase();
+  if (/machine learning|\bml\b|\bai\b|deep learning|llm|머신러닝|인공지능|ai엔지니어/.test(t)) return "ML";
+  if (/research|scientist|연구/.test(t)) return "Research";
+  if (/data|analytics|데이터/.test(t)) return "Data";
+  if (/product manager|\bpm\b|기획/.test(t)) return "PM";
+  if (/consult|컨설/.test(t)) return "Consulting";
+  if (/engineer|developer|software|swe|sde|backend|frontend|full.?stack|개발|엔지니어/.test(t)) return "SWE";
+  return "Other";
+}
