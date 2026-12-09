@@ -17,7 +17,7 @@
 
 ### 1. Supabase
 1. https://supabase.com 에 가입하고 **New project**를 만들어요(Region은 London 또는 Seoul).
-2. **SQL Editor**에서 `supabase/schema.sql` 내용을 붙여넣고 **Run**을 눌러요.
+2. **SQL Editor**에서 `supabase/schema.sql` 내용을 붙여넣고 **Run**을 눌러요. (이미 예전 schema.sql을 실행했다면 `supabase/migrations/` 안의 파일을 번호 순서대로 실행해요.)
 3. **Authentication → Sign In / Providers**에서 **Allow new users to sign up**을 꺼요. 가입은 초대 코드를 거쳐서만 돼요.
 4. **Project Settings → API**에서 `Project URL`, `anon public` 키, `service_role` 키를 확인해요(다음 단계에서 써요).
 

@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createAdmin, createClient } from "@/lib/supabase/server";
 import type { Application, Company, Job, Profile, Round, Score } from "@/lib/constants";
 
 export async function loadMe() {
@@ -7,7 +7,13 @@ export async function loadMe() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
-  const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+  // CV and keywords are not readable through the user's own session (column privileges),
+  // so the server reads them with the service key, for this user only.
+  const { data: profile } = await createAdmin()
+    .from("profiles")
+    .select("id,display_name,cv_text,keywords")
+    .eq("id", user.id)
+    .maybeSingle();
   return { supabase, user, profile: profile as Profile | null };
 }
 

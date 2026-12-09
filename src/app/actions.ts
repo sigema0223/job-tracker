@@ -162,7 +162,7 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
     .split(/[,\n]/)
     .map((k) => k.trim().toLowerCase())
     .filter(Boolean);
-  const { error } = await supabase
+  const { error } = await createAdmin()
     .from("profiles")
     .update({
       display_name: String(form.get("display_name") ?? "").trim() || "me",

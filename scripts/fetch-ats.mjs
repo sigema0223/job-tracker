@@ -14,6 +14,10 @@ const inc = new RegExp(cfg.filters.title_include, "i");
 const exc = new RegExp(cfg.filters.title_exclude, "i");
 const loc = new RegExp(cfg.filters.location_include, "i");
 
+// headings that start / end the requirements list in a posting
+const REQ_HEAD = /(requirement|qualification|what you(('|’)ll| will) (need|bring)|what we('|’)re looking for|what we are looking for|you (should|will) have|about you|you have|skills|must have|who you are|자격\s*요건|지원\s*자격|필수|우대)/i;
+const OTHER_HEAD = /^(benefits|what we offer|perks|about us|about the (team|role)|compensation|salary|our|why join|혜택|복지)/i;
+
 const FETCHERS = {
   async greenhouse(slug) {
     const r = await get(`https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`);
@@ -123,9 +127,6 @@ function htmlToText(html) {
     .replace(/\n\s*\n\s*\n+/g, "\n\n")
     .trim();
 }
-
-const REQ_HEAD = /(requirement|qualification|what you(('|’)ll| will) (need|bring)|what we('|’)re looking for|what we are looking for|you (should|will) have|about you|you have|skills|must have|who you are|자격\s*요건|지원\s*자격|필수|우대)/i;
-const OTHER_HEAD = /^(benefits|what we offer|perks|about us|about the (team|role)|compensation|salary|our|why join|혜택|복지)/i;
 
 function extractRequirements(text) {
   const lines = text.split("\n").map((l) => l.trim());

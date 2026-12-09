@@ -30,7 +30,7 @@ Go slowly: one page at a time, wait a few seconds between pages, first page of r
 
 2. Visit each search page below. From the result list, keep postings that are entry-level / new-grad / graduate
    / 신입 / 공채 / 0-2 years, in software engineering, ML/AI, data, research or tech roles (PM, tech consulting).
-   Skip senior/staff/lead/manager/경력 3년 이상 and internships.
+   Skip senior/staff/lead/manager/경력 3년 이상. Internships are welcome (mark them with the tag "인턴").
    LinkedIn (last 24 hours, United Kingdom):
    - https://www.linkedin.com/jobs/search/?keywords=graduate%20software%20engineer&location=United%20Kingdom&f_TPR=r86400&f_E=1%2C2
    - https://www.linkedin.com/jobs/search/?keywords=graduate%20machine%20learning%20engineer&location=United%20Kingdom&f_TPR=r86400&f_E=1%2C2

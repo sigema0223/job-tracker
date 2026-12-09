@@ -148,7 +148,7 @@ drop policy if exists "jobs update" on public.jobs;
 create policy "jobs update" on public.jobs for update to authenticated using (true);
 
 drop policy if exists "scores read" on public.job_scores;
-create policy "scores read" on public.job_scores for select to authenticated using (true);
+create policy "scores read" on public.job_scores for select to authenticated using (user_id = auth.uid());
 drop policy if exists "scores write own" on public.job_scores;
 create policy "scores write own" on public.job_scores for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
@@ -158,3 +158,8 @@ create policy "apps read" on public.applications for select to authenticated usi
 drop policy if exists "apps write own" on public.applications;
 create policy "apps write own" on public.applications for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- CV and keywords are private: signed-in users may read only id + display_name of profiles.
+-- (The app reads your own CV on the server with the service key.)
+revoke select on public.profiles from anon, authenticated;
+grant select (id, display_name, created_at) on public.profiles to authenticated;
