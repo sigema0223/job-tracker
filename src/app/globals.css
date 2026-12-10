@@ -368,7 +368,7 @@ tbody tr.coroles-row:hover > td { background: none; }
 .coroles-in { overflow: hidden; min-height: 0; }
 .coroles.open .coroles-in { padding: 0 0 10px; }
 .role-item {
-  display: grid; grid-template-columns: 30px 84px minmax(0, 1fr) auto; align-items: center; gap: 0 10px;
+  display: grid; grid-template-columns: 28px 30px 84px minmax(0, 1fr) auto; align-items: center; gap: 0 10px;
   margin-left: 40px; padding: 8px 12px 8px 10px; border-left: 2px solid var(--line-2); border-bottom: 1px solid var(--line);
 }
 .role-item:last-child { border-bottom: 0; }
@@ -376,7 +376,7 @@ tbody tr.coroles-row:hover > td { background: none; }
 .role-item .role { font-weight: 550; }
 .role-item .co .nowrap { white-space: normal; }
 @media (max-width: 700px) {
-  .role-item { margin-left: 14px; grid-template-columns: 26px minmax(0, 1fr) auto; }
+  .role-item { margin-left: 14px; grid-template-columns: 26px 26px minmax(0, 1fr) auto; }
   .role-item .ri-fit { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .coroles { transition: none; } }
@@ -393,3 +393,8 @@ tbody tr.mine.out:hover > td, .role-item.mine.out:hover { background: var(--hove
 .cotable th:nth-child(1) { width: 46px; }
 .cotable th:nth-child(2) { width: 96px; }
 .cotable th:nth-child(4) { width: 0; padding: 0; }
+
+/* 공고 tab: ▾ posting details */
+.ri-detail { margin-left: 40px; padding: 12px 16px 16px; border-left: 2px solid var(--line-2); border-bottom: 1px solid var(--line); background: var(--panel); }
+.jdetail.one { grid-template-columns: minmax(0, 1fr); max-width: 860px; }
+@media (max-width: 720px) { .ri-detail { margin-left: 14px; } }

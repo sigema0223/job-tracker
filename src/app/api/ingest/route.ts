@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdmin } from "@/lib/supabase/server";
 import { scoreJobs } from "@/lib/scoring";
 import { companyKey, dedupeJobs } from "@/lib/dedupe";
+import { extractParts } from "@/lib/extract";
 
 export const dynamic = "force-dynamic";
 
@@ -65,8 +66,24 @@ export async function POST(req: Request) {
   const openJobs = clean.length || body.boards?.length ? await loadOpenJobs(db) : [];
   const { data: coNames } = await db.from("companies").select("name");
   const { kept, dropped, nameFor } = dedupeJobs([...byUrl.values()], openJobs, (coNames ?? []).map((c) => c.name));
-  const rows = kept;
   result.duplicates = dropped.length;
+  // a collector that sees a posting again sends only the short search text: keep the full text and
+  // requirements already stored, and pull 자격요건 out of the text when no collector gave them
+  const prev = new Map<string, { description: string | null; requirements: string[] | null }>();
+  const keptUrls = kept.map((j) => j.url);
+  for (let i = 0; i < keptUrls.length; i += 300) {
+    const { data } = await db.from("jobs").select("url,description,requirements").in("url", keptUrls.slice(i, i + 300));
+    for (const r of data ?? []) prev.set(r.url, r);
+  }
+  const startInfo = new Map<string, string>();
+  const rows = kept.map((j) => {
+    const old = prev.get(j.url);
+    const description = (old?.description?.length ?? 0) > (j.description?.length ?? 0) ? old!.description : j.description;
+    const parts = extractParts(description);
+    if (parts.startInfo) startInfo.set(j.url, parts.startInfo);
+    const requirements = j.requirements.length ? j.requirements : old?.requirements?.length ? old.requirements : parts.requirements;
+    return { ...j, description, requirements };
+  });
   let saved: { id: string; url: string; title: string; description: string | null; requirements: string[]; category: string }[] = [];
   for (let i = 0; i < rows.length; i += 200) {
     const { data, error } = await db
@@ -77,6 +94,15 @@ export async function POST(req: Request) {
     saved = saved.concat(data ?? []);
   }
   result.upserted = saved.length;
+  // 입사 시작일 from the posting text, only where none is stored (column from migration 005; skipped before it)
+  if (startInfo.size) {
+    const { data: haveStart, error: noCol } = await db.from("jobs").select("url,start_info").in("url", [...startInfo.keys()].slice(0, 1000));
+    if (!noCol) {
+      for (const r of (haveStart ?? []) as { url: string; start_info: string | null }[]) {
+        if (!r.start_info) await db.from("jobs").update({ start_info: startInfo.get(r.url)!.slice(0, 200) }).eq("url", r.url);
+      }
+    }
+  }
 
   // 2. Heuristic scores for everyone
   const { data: profiles } = await db.from("profiles").select("id,display_name,keywords");

@@ -7,6 +7,7 @@ import { CATEGORIES, STAGES, sourceLabel, type Stage, type Status } from "@/lib/
 import { placeLabel } from "@/lib/place";
 import { Deadline, Fit, REGION_LABEL } from "./bits";
 import { HeartButton } from "./Interest";
+import { DropButton, PostingDetails } from "./PostingDrop";
 
 export type Row = {
   id: string;
@@ -154,6 +155,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
           <thead>
             {view === "job" ? (
               <tr>
+                <th aria-label="공고 내용"></th>
                 <th aria-label="관심"></th>
                 <th>적합도</th>
                 <th>직무</th>
@@ -223,7 +225,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
                 })}
             {!list.length && (
               <tr>
-                <td colSpan={view === "job" ? 7 : 4} style={{ padding: 40, textAlign: "center" }} className="dim">
+                <td colSpan={view === "job" ? 8 : 4} style={{ padding: 40, textAlign: "center" }} className="dim">
                   조건에 맞는 공고가 없어요. 필터를 풀거나 <Link className="link" href="/add">공고를 직접 추가</Link>해 보세요.
                 </td>
               </tr>
@@ -255,8 +257,11 @@ function Chips({ r }: { r: Row }) {
 }
 
 function JobRow({ r }: { r: Row }) {
+  const [open, setOpen] = useState(false);
   return (
-    <tr className={[r.closed ? "closed" : "", mineClass(r.myStatus)].join(" ").trim() || undefined}>
+    <>
+    <tr className={[r.closed ? "closed" : "", mineClass(r.myStatus), open ? "xrow open" : ""].join(" ").trim() || undefined}>
+      <td className="xcell"><DropButton open={open} onToggle={() => setOpen(!open)} label={r.title} /></td>
       <td className="hcell"><HeartButton jobId={r.id} status={r.myStatus} /></td>
       <td title={r.reasons}><Fit score={r.score} /></td>
       <td>
@@ -272,13 +277,22 @@ function JobRow({ r }: { r: Row }) {
       <td className="hide-m dim">{sourceLabel(r.source)}</td>
       <td><StageSelect jobId={r.id} value={r.stage} text={r.stageText} /></td>
     </tr>
+    {open && (
+      <tr className="xdetail">
+        <td colSpan={8}><PostingDetails jobId={r.id} /></td>
+      </tr>
+    )}
+    </>
   );
 }
 
 /** One posting under an opened company: title, then place · deadline · field on one line, and my stage. */
 function RoleItem({ r }: { r: Row }) {
+  const [open, setOpen] = useState(false);
   return (
+    <>
     <div className={["role-item", r.closed ? "closed" : "", mineClass(r.myStatus)].join(" ").trim()}>
+      <span className="ri-drop"><DropButton open={open} onToggle={() => setOpen(!open)} label={r.title} /></span>
       <span className="ri-heart"><HeartButton jobId={r.id} status={r.myStatus} /></span>
       <span className="ri-fit" title={r.reasons}><Fit score={r.score} /></span>
       <span className="ri-main">
@@ -290,6 +304,12 @@ function RoleItem({ r }: { r: Row }) {
       </span>
       <span className="ri-stage"><StageSelect jobId={r.id} value={r.stage} text={r.stageText} /></span>
     </div>
+    {open && (
+      <div className="ri-detail">
+        <PostingDetails jobId={r.id} />
+      </div>
+    )}
+    </>
   );
 }
 

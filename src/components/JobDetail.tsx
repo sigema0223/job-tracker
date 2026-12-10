@@ -1,4 +1,5 @@
-import { sourceLabel } from "@/lib/constants";
+import { postingInfo } from "@/lib/extract";
+import PostingPanel from "./PostingPanel";
 
 type Co = Record<string, unknown> | undefined;
 type J = Record<string, unknown>;
@@ -8,8 +9,6 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
 /** Company and posting details shown when a 지원 목록 row is opened. */
 export default function JobDetail({ job, company, notes }: { job: J; company: Co; notes: string }) {
   const c = company ?? {};
-  const summary = Array.isArray(job.summary) ? (job.summary as string[]) : [];
-  const reqs = Array.isArray(job.requirements) ? (job.requirements as string[]) : [];
   const payUrl = str(c.pay_url);
   const hasProfile = !!(str(c.business) || str(c.overview) || str(c.listing));
   const Row = ({ k, v }: { k: string; v: React.ReactNode }) => (
@@ -53,24 +52,7 @@ export default function JobDetail({ job, company, notes }: { job: J; company: Co
           <p className="dim small">출처: {str(c.profile_sources)}{str(c.profile_checked) ? ` (${str(c.profile_checked)} 확인)` : ""}</p>
         )}
       </section>
-      <section>
-        <h3>공고</h3>
-        <dl className="kv">
-          <Row k="입사 시작일" v={str(job.start_info)} />
-          <Row k="근무지" v={str(job.location)} />
-          <Row k="마감일" v={str(job.deadline)} />
-          <Row k="출처" v={sourceLabel(str(job.source))} />
-          <Row
-            k="맡을 일"
-            v={summary.length ? <ul className="summary">{summary.map((l) => <li key={l}>{l}</li>)}</ul> : str(job.description).slice(0, 280)}
-          />
-          <Row k="요구사항" v={reqs.length ? <ul className="summary">{reqs.slice(0, 8).map((l) => <li key={l}>{l}</li>)}</ul> : ""} />
-          {notes && <Row k="내 메모" v={notes} />}
-        </dl>
-        <p className="small">
-          <a href={str(job.url)} target="_blank" rel="noopener noreferrer" className="link">공고 원문 ↗</a>
-        </p>
-      </section>
+      <PostingPanel p={postingInfo(job)} notes={notes} />
     </div>
   );
 }

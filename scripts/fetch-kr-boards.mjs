@@ -2,7 +2,7 @@
 // Runs in .github/workflows/collect.yml after fetch-ats.mjs, or locally:
 //   SITE_URL=https://your-site.vercel.app INGEST_SECRET=... node scripts/fetch-kr-boards.mjs
 //   DRY_RUN=1 node scripts/fetch-kr-boards.mjs     (print what would be sent)
-// New postings are opened once for their full text, requirements, location and deadline (up to max_details a run).
+// New postings, and older ones still without their text, are opened for the full text, requirements, location and deadline (up to max_details a run).
 // Search words come from everyone's 설정 → 키워드 (via /api/profiles), so each person's own fields get searched;
 // each person then sees postings ranked by their own fit score. config/kr-boards.json keywords are only a fallback.
 // Reads public search results only (no login), one page per keyword, slowly.
@@ -20,8 +20,9 @@ const exc = new RegExp(cfg.exclude, "i");
 const MAX_YEARS = Number(cfg.max_years ?? 2);
 const UA = "Mozilla/5.0 (compatible; personal-job-tracker/1.0; +https://github.com/sigema0223/job-tracker)";
 const MAX_KEYWORDS = Number(cfg.max_keywords ?? 15);
-let KNOWN = new Set(); // posting URLs already in the tracker (their pages are not opened again)
-const MAX_DETAILS = Number(cfg.max_details ?? 60);
+let KNOWN = new Set(); // posting URLs already in the tracker with their full text (not opened again)
+let NEEDS_TEXT = new Set(); // in the tracker but the full text was never read
+const MAX_DETAILS = Number(cfg.max_details ?? 150);
 const KEYWORDS = await loadKeywords();
 console.log(`keywords (${KEYWORDS.length}): ${KEYWORDS.join(", ")}`);
 
@@ -201,7 +202,8 @@ for (const [site, on] of Object.entries(cfg.sites)) {
   console.log(`✓ ${site.padEnd(9)} ${String(kept).padStart(3)} kept / ${found} found`);
 }
 
-// open new postings (not already in the tracker) for their full text
+// open postings whose full text the tracker does not have yet (new ones, then older ones never read)
+jobs.sort((a, b) => Number(NEEDS_TEXT.has(a.url)) - Number(NEEDS_TEXT.has(b.url)));
 let opened = 0;
 for (const j of jobs) {
   if (KNOWN.has(j.url) || opened >= MAX_DETAILS || !DETAILS[j.source]) continue;
@@ -251,17 +253,22 @@ async function loadKeywords() {
   try {
     const res = await fetch(`${SITE_URL}/api/profiles`, { headers: { authorization: `Bearer ${SECRET}` } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const { profiles = [], known_urls = [] } = await res.json();
-    KNOWN = new Set(known_urls);
-    const count = new Map();
-    for (const p of profiles) {
-      for (const k of new Set((p.keywords ?? []).map((x) => String(x).trim().toLowerCase()).filter((x) => x.length >= 2))) {
-        count.set(k, (count.get(k) ?? 0) + 1);
+    const { profiles = [], known_urls = [], needs_text = [] } = await res.json();
+    NEEDS_TEXT = new Set(needs_text);
+    KNOWN = new Set(known_urls.filter((u) => !NEEDS_TEXT.has(u)));
+    // take one word from each person in turn, in the order they wrote them, so one long list
+    // cannot use up every slot (words several people share are picked once)
+    const lists = profiles
+      .map((p) => [...new Set((p.keywords ?? []).map((x) => String(x).trim().toLowerCase()).filter((x) => x.length >= 2))])
+      .filter((l) => l.length);
+    const words = [];
+    for (let i = 0; words.length < MAX_KEYWORDS && lists.some((l) => i < l.length); i++) {
+      for (const l of lists) {
+        if (i < l.length && !words.includes(l[i]) && words.length < MAX_KEYWORDS) words.push(l[i]);
       }
     }
-    // shared words first; then longer, more specific words before generic ones like "python"
-    const words = [...count.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length).map(([k]) => k);
-    return (words.length ? words : fallback).slice(0, MAX_KEYWORDS);
+    console.log(`keywords (${lists.length} people): ${words.join(", ")}`);
+    return words.length ? words : fallback.slice(0, MAX_KEYWORDS);
   } catch (e) {
     console.log(`profiles not readable (${e.message}); using config keywords`);
     return fallback.slice(0, MAX_KEYWORDS);

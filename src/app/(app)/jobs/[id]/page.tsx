@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { loadMe } from "@/lib/data";
 import { sourceLabel, stageLabel, type Application, type Company, type Job, type Round, type Score } from "@/lib/constants";
 import { Deadline, REGION_LABEL, StatusText } from "@/components/bits";
+import { postingInfo } from "@/lib/extract";
 import ApplicationForm from "@/components/ApplicationForm";
 import RoundsEditor from "@/components/RoundsEditor";
 
@@ -31,6 +32,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const names = new Map((people ?? []).map((p) => [p.id, p.display_name as string]));
   const others = all.filter((a) => a.user_id !== user.id);
   const safeUrl = /^https:\/\//.test(j.url) ? j.url : undefined;
+  const info = postingInfo(j);
 
   return (
     <>
@@ -57,7 +59,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           <div className="card glance">
             <div className="glance-co">
               <b>{j.company}</b>
-              {company?.one_liner ? <span> · {company.one_liner}</span> : <span className="dim"> · 회사 소개는 다음 수집 때 채워져요</span>}
+              {company?.one_liner && <span> · {company.one_liner}</span>}
               {(company?.industry || company?.size) && (
                 <div className="dim" style={{ fontSize: 13, marginTop: 2 }}>{[company.industry, company.size].filter(Boolean).join(" · ")}</div>
               )}
@@ -67,7 +69,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 {j.summary.map((x, i) => <li key={i}>{x}</li>)}
               </ul>
             ) : (
-              <p className="dim" style={{ margin: "10px 0 0" }}>3줄 요약은 다음 수집 때 채워져요. 지금은 아래 요구사항과 본문을 보세요.</p>
+              null
             )}
             {company?.pay_estimate && (
               <div className="paybox">
@@ -97,16 +99,26 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
               <RoundsEditor jobId={j.id} rounds={myRounds} />
             </div>
           )}
+          {info.duties.length > 0 && (
+            <div className="card">
+              <h2>맡을 일</h2>
+              <ul className="req">{info.duties.map((r, i) => <li key={i}>{r}</li>)}</ul>
+            </div>
+          )}
           <div className="card">
-            <h2>요구사항</h2>
-            {j.requirements?.length ? (
-              <ul className="req">
-                {j.requirements.map((r, i) => <li key={i}>{r}</li>)}
-              </ul>
+            <h2>자격요건</h2>
+            {info.requirements.length ? (
+              <ul className="req">{info.requirements.map((r, i) => <li key={i}>{r}</li>)}</ul>
             ) : (
-              <p className="dim" style={{ margin: 0 }}>정리된 요구사항이 아직 없어요. 다음 수집 때 본문에서 뽑아 채워져요.</p>
+              <p className="dim" style={{ margin: 0 }}>{info.fullText ? "공고 본문에서 자격요건 항목을 찾지 못했어요. 아래 본문을 보세요." : "공고 본문이 아직 수집되지 않았어요. 공고 열기로 원문을 보세요."}</p>
             )}
           </div>
+          {info.preferred.length > 0 && (
+            <div className="card">
+              <h2>우대사항</h2>
+              <ul className="req">{info.preferred.map((r, i) => <li key={i}>{r}</li>)}</ul>
+            </div>
+          )}
           {j.description && (
             <details className="card">
               <summary style={{ cursor: "pointer", fontWeight: 650 }}>공고 본문 전체 보기</summary>
@@ -141,6 +153,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             <h2>정보</h2>
             <dl className="kv">
               <dt>마감</dt><dd><Deadline date={j.deadline} /> <span className="dim">{j.deadline ?? ""}</span></dd>
+              {info.startInfo && <><dt>입사 시작일</dt><dd>{info.startInfo}</dd></>}
               <dt>지역</dt><dd>{REGION_LABEL[j.region]}</dd>
               <dt>출처</dt><dd>{sourceLabel(j.source)}</dd>
               <dt>등록</dt><dd className="num">{j.created_at.slice(0, 10)}</dd>

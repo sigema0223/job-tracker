@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createAdmin, createClient, requireUser } from "@/lib/supabase/server";
+import { postingInfo, type PostingInfo } from "@/lib/extract";
 import { AUTO_ROUNDS, STAGES, STATUSES, today, type RoundKind, type RoundResult, type Stage, type Status } from "@/lib/constants";
 import { scoreJobs } from "@/lib/scoring";
 import { logActivity } from "@/lib/activity";
@@ -92,6 +93,13 @@ async function writeApplication(
     if (status === "rejected") await logActivity(userId, jobId, "rejected");
   }
   return null;
+}
+
+/** One posting's details for the ▾ panel on the 공고 tab (read on demand, so the board stays light). */
+export async function getPostingInfo(jobId: string): Promise<PostingInfo | null> {
+  const { supabase } = await requireUser();
+  const { data } = await supabase.from("jobs").select("*").eq("id", jobId).maybeSingle();
+  return data ? postingInfo(data) : null;
 }
 
 export async function setStatus(jobId: string, status: Status | "") {
