@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { setStatus } from "@/app/actions";
 import { CATEGORIES, STATUSES, type Status } from "@/lib/constants";
 import { Deadline, Fit, REGION_LABEL, StatusText } from "./bits";
+import { HeartButton } from "./Interest";
 
 export type Row = {
   id: string;
@@ -29,6 +30,7 @@ export type Row = {
 
 type Sort = "fit" | "new" | "deadline";
 const KEY = "jt.filters.v1";
+const PER_PAGE = 15;
 
 export default function JobsBoard({ rows }: { rows: Row[] }) {
   const [region, setRegion] = useState<"all" | "UK" | "KR">("all");
@@ -37,6 +39,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("fit");
   const [showClosed, setShowClosed] = useState(false);
+  const [page, setPage] = useState(1);
 
   // remember filters on this device
   useEffect(() => {
@@ -75,6 +78,16 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
     return out;
   }, [rows, region, cat, track, q, sort, showClosed]);
 
+  // back to page 1 whenever the filters change
+  useEffect(() => setPage(1), [region, cat, track, q, sort, showClosed]);
+  const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+  const cur = Math.min(page, pages);
+  const shown = list.slice((cur - 1) * PER_PAGE, cur * PER_PAGE);
+  const go = (p: number) => {
+    setPage(p);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   return (
     <>
       <div className="bar">
@@ -112,6 +125,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
         <table>
           <thead>
             <tr>
+              <th aria-label="관심"></th>
               <th>적합도</th>
               <th>직무</th>
               <th className="hide-m">지역</th>
@@ -122,8 +136,9 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
             </tr>
           </thead>
           <tbody>
-            {list.map((r) => (
+            {shown.map((r) => (
               <tr key={r.id} className={r.closed ? "closed" : ""}>
+                <td className="hcell"><HeartButton jobId={r.id} status={r.myStatus} /></td>
                 <td title={r.reasons}><Fit score={r.score} /></td>
                 <td>
                   <Link href={`/jobs/${r.id}`} className="role">{r.title}</Link>
@@ -160,7 +175,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
             ))}
             {!list.length && (
               <tr>
-                <td colSpan={7} style={{ padding: 40, textAlign: "center" }} className="dim">
+                <td colSpan={8} style={{ padding: 40, textAlign: "center" }} className="dim">
                   조건에 맞는 공고가 없어요. 필터를 풀거나 <Link className="link" href="/add">공고를 직접 추가</Link>해 보세요.
                 </td>
               </tr>
@@ -168,6 +183,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
           </tbody>
         </table>
       </div>
+      {pages > 1 && <Pager page={cur} pages={pages} onGo={go} />}
     </>
   );
 }
@@ -193,5 +209,29 @@ export function StatusSelect({ jobId, value }: { jobId: string; value: Status | 
         <option key={s.id} value={s.id}>{s.label}</option>
       ))}
     </select>
+  );
+}
+
+function Pager({ page, pages, onGo }: { page: number; pages: number; onGo: (p: number) => void }) {
+  // first, last, and two either side of the current page
+  const nums: (number | "…")[] = [];
+  for (let p = 1; p <= pages; p++) {
+    if (p === 1 || p === pages || Math.abs(p - page) <= 2) nums.push(p);
+    else if (nums[nums.length - 1] !== "…") nums.push("…");
+  }
+  return (
+    <nav className="pager" aria-label="페이지">
+      <button className="btn" disabled={page === 1} onClick={() => onGo(page - 1)}>이전</button>
+      {nums.map((n, i) =>
+        n === "…" ? (
+          <span key={`e${i}`} className="dim">…</span>
+        ) : (
+          <button key={n} className="btn" aria-current={n === page ? "page" : undefined} onClick={() => onGo(n)}>
+            {n}
+          </button>
+        ),
+      )}
+      <button className="btn" disabled={page === pages} onClick={() => onGo(page + 1)}>다음</button>
+    </nav>
   );
 }

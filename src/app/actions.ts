@@ -110,6 +110,64 @@ export async function saveApplication(jobId: string, _: FormState, form: FormDat
   return { ok: "저장했어요." };
 }
 
+/** Interest list: a short note on why I'm thinking about this one. */
+export async function saveNote(jobId: string, notes: string) {
+  const { supabase, user } = await requireUser();
+  await supabase
+    .from("applications")
+    .update({ notes: notes.slice(0, 2000), updated_at: new Date().toISOString() })
+    .eq("user_id", user.id)
+    .eq("job_id", jobId);
+  revalidatePath("/interest");
+}
+
+/** Add a posting by link straight into my interest list (status "saved"), staying on the page. */
+export async function addInterest(_: FormState, form: FormData): Promise<FormState> {
+  const { supabase, user } = await requireUser();
+  const url = String(form.get("url") ?? "").trim();
+  if (!/^https:\/\//.test(url)) return { error: "https:// 로 시작하는 공고 링크를 넣어주세요." };
+
+  const { data: existing } = await supabase.from("jobs").select("id").eq("url", url).maybeSingle();
+  let jobId = existing?.id as string | undefined;
+  if (!jobId) {
+    const title = String(form.get("title") ?? "").trim();
+    const company = String(form.get("company") ?? "").trim();
+    if (!title || !company) return { error: "처음 보는 링크예요. 회사와 직무명을 같이 넣어주세요." };
+    const { data, error } = await supabase
+      .from("jobs")
+      .insert({
+        url,
+        source: "manual",
+        company,
+        title,
+        region: String(form.get("region") || "Other"),
+        category: String(form.get("category") || "Other"),
+        deadline: String(form.get("deadline") ?? "") || null,
+        added_by: user.id,
+      })
+      .select("id,title,description,requirements,category")
+      .single();
+    if (error) return { error: error.message };
+    jobId = data.id;
+    const admin = createAdmin();
+    const { data: profiles } = await admin.from("profiles").select("id,keywords");
+    await scoreJobs(admin, [data], profiles ?? []);
+  }
+
+  const { data: app } = await supabase
+    .from("applications")
+    .select("status")
+    .eq("user_id", user.id)
+    .eq("job_id", jobId!)
+    .maybeSingle();
+  if (app && app.status !== "saved") return { error: "이미 지원 목록에 있는 공고예요." };
+  const notes = String(form.get("notes") ?? "").trim();
+  const err = await writeApplication(supabase, user.id, jobId!, "saved", notes ? { notes } : {});
+  if (err) return { error: err };
+  revalidatePath("/", "layout");
+  return { ok: existing ? "이미 있던 공고라 관심에 추가했어요." : "관심에 추가했어요." };
+}
+
 /* ---------- jobs ---------- */
 
 export async function addJob(_: FormState, form: FormData): Promise<FormState> {
