@@ -354,3 +354,11 @@ h1 { font-size: 28px; line-height: 1.15; }
 .jdetail .kv { grid-template-columns: 84px minmax(0, 1fr); font-size: 13px; line-height: 1.55; }
 .jdetail .summary { margin: 0; padding-left: 16px; }
 .jdetail .small, .small { font-size: 12px; margin: 8px 0 0; }
+
+/* 공고 회사별 보기 */
+.corow { cursor: pointer; }
+.corow .role { font-weight: 650; }
+.corow.open td { border-bottom-color: transparent; }
+.inco td { background: var(--panel); }
+.inco td:nth-child(3) { padding-left: 22px; }
+.inco .role { font-weight: 550; }
