@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { loadBoard } from "@/lib/data";
-import { STATUSES, stageLabel } from "@/lib/constants";
+import { STATUSES, stageLabel, stageOf } from "@/lib/constants";
 import { Deadline, Fit, REGION_LABEL } from "@/components/bits";
-import { StatusSelect } from "@/components/JobsBoard";
+import { StageSelect } from "@/components/JobsBoard";
 import ExpandRow from "@/components/ExpandRow";
 import JobDetail from "@/components/JobDetail";
 import { createClient } from "@/lib/supabase/server";
@@ -83,7 +83,7 @@ export default async function ApplicationsPage() {
                         <td className="hide-m"><Fit score={myScores.get(j.id)?.score} /></td>
                         <td className="num nowrap">{a.applied_at ?? <span className="dim">—</span>}</td>
                         <td className="hide-m"><Deadline date={j.deadline} /></td>
-                        <td><StatusSelect jobId={j.id} value={a.status} /></td>
+                        <td><StageSelect jobId={j.id} value={stageOf(a.status, rs)} text={stageLabel(a.status, rs)} /></td>
                         </>}
                       />
                     );

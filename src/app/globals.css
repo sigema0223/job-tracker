@@ -359,6 +359,37 @@ h1 { font-size: 28px; line-height: 1.15; }
 .corow { cursor: pointer; }
 .corow .role { font-weight: 650; }
 .corow.open td { border-bottom-color: transparent; }
-.inco td { background: var(--panel); }
-.inco td:nth-child(3) { padding-left: 22px; }
-.inco .role { font-weight: 550; }
+/* the roles under a company slide open, indented with a rule on the left so they read as "under" it */
+.coroles-row > td { padding: 0 !important; border-bottom: 0; }
+.corow.open + .coroles-row > td { border-bottom: 1px solid var(--line); }
+tbody tr.coroles-row:hover > td { background: none; }
+.coroles { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease; }
+.coroles.open { grid-template-rows: 1fr; }
+.coroles-in { overflow: hidden; min-height: 0; }
+.coroles.open .coroles-in { padding: 0 0 10px; }
+.role-item {
+  display: grid; grid-template-columns: 30px 84px minmax(0, 1fr) auto; align-items: center; gap: 0 10px;
+  margin-left: 40px; padding: 8px 12px 8px 10px; border-left: 2px solid var(--line-2); border-bottom: 1px solid var(--line);
+}
+.role-item:last-child { border-bottom: 0; }
+.role-item:hover { background: var(--hover); }
+.role-item .role { font-weight: 550; }
+.role-item .co .nowrap { white-space: normal; }
+@media (max-width: 700px) {
+  .role-item { margin-left: 14px; grid-template-columns: 26px minmax(0, 1fr) auto; }
+  .role-item .ri-fit { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .coroles { transition: none; } }
+
+/* my postings: a soft tint instead of a mark (applied / in progress), stronger for an offer, faded when out */
+:root { --mine: color-mix(in srgb, var(--s-applied) 7%, var(--bg)); --mine-offer: color-mix(in srgb, var(--s-offer) 12%, var(--bg)); }
+tr.mine > td, .role-item.mine { background: var(--mine); }
+tr.mine.offer > td, .role-item.mine.offer { background: var(--mine-offer); }
+tbody tr.mine:hover > td, .role-item.mine:hover { background: color-mix(in srgb, var(--s-applied) 11%, var(--bg)); }
+tr.mine.out > td, .role-item.mine.out { background: none; }
+tr.mine.out, .role-item.mine.out { opacity: .55; }
+tbody tr.mine.out:hover > td, .role-item.mine.out:hover { background: var(--hover); }
+.cotable { table-layout: fixed; }
+.cotable th:nth-child(1) { width: 46px; }
+.cotable th:nth-child(2) { width: 96px; }
+.cotable th:nth-child(4) { width: 0; padding: 0; }

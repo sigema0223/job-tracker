@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
-import { setStatus } from "@/app/actions";
-import { CATEGORIES, STATUSES, sourceLabel, type Status } from "@/lib/constants";
-import { Deadline, Fit, REGION_LABEL, StatusText } from "./bits";
+import { setStage } from "@/app/actions";
+import { CATEGORIES, STAGES, sourceLabel, type Stage, type Status } from "@/lib/constants";
+import { placeLabel } from "@/lib/place";
+import { Deadline, Fit, REGION_LABEL } from "./bits";
 import { HeartButton } from "./Interest";
 
 export type Row = {
@@ -25,7 +26,9 @@ export type Row = {
   score?: number;
   reasons: string;
   myStatus: Status | "";
-  others: { name: string; status: string; label: string }[];
+  stage: Stage | "";
+  /** "2차 면접 탈락", "서류 대기": where I am, shown next to 불합격 */
+  stageText: string;
 };
 
 type Sort = "fit" | "new" | "deadline";
@@ -147,18 +150,26 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
       </div>
 
       <div className="tablewrap">
-        <table>
+        <table className={view === "company" ? "cotable" : undefined}>
           <thead>
-            <tr>
-              <th aria-label="관심"></th>
-              <th>적합도</th>
-              <th>직무</th>
-              <th className="hide-m">지역</th>
-              <th>마감</th>
-              <th className="hide-m">출처</th>
-              <th>내 상태</th>
-              <th className="hide-m">친구</th>
-            </tr>
+            {view === "job" ? (
+              <tr>
+                <th aria-label="관심"></th>
+                <th>적합도</th>
+                <th>직무</th>
+                <th className="hide-m">지역</th>
+                <th>마감</th>
+                <th className="hide-m">출처</th>
+                <th>내 상태</th>
+              </tr>
+            ) : (
+              <tr>
+                <th aria-label="펼치기"></th>
+                <th>적합도</th>
+                <th>회사</th>
+                <th aria-label="내 상태"></th>
+              </tr>
+            )}
           </thead>
           <tbody>
             {view === "job"
@@ -168,7 +179,6 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
                   const scores = g.roles.map((r) => r.score).filter((n): n is number => n != null);
                   const best = scores.length ? Math.max(...scores) : undefined;
                   const strong = g.roles.filter((r) => (r.score ?? 0) >= 75).length;
-                  const friends = new Set(g.roles.flatMap((r) => r.others.map((o) => o.name))).size;
                   const mine = g.roles.filter((r) => r.myStatus).length;
                   return (
                     <Fragment key={g.company}>
@@ -188,24 +198,32 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
                           </button>
                         </td>
                         <td title="이 회사에서 나한테 제일 잘 맞는 공고"><Fit score={best} /></td>
-                        <td colSpan={6}>
+                        <td colSpan={2}>
                           <span className="role">{g.company}</span>
                           <span className="co">
                             공고 {g.roles.length}개
                             {strong > 0 && ` · 75+ ${strong}개`}
                             {mine > 0 && ` · 내가 표시 ${mine}개`}
-                            {friends > 0 && ` · 친구 ${friends}명`}
                             {g.roles[0].oneLiner && ` · ${g.roles[0].oneLiner}`}
                           </span>
                         </td>
                       </tr>
-                      {isOpen && g.roles.map((r) => <JobRow key={r.id} r={r} inGroup />)}
+                      <tr className="coroles-row">
+                        <td colSpan={4}>
+                          {/* always rendered so opening can slide; inert keeps closed rows out of tab order */}
+                          <div className={isOpen ? "coroles open" : "coroles"} inert={!isOpen}>
+                            <div className="coroles-in">
+                              {g.roles.map((r) => <RoleItem key={r.id} r={r} />)}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
                     </Fragment>
                   );
                 })}
             {!list.length && (
               <tr>
-                <td colSpan={8} style={{ padding: 40, textAlign: "center" }} className="dim">
+                <td colSpan={view === "job" ? 7 : 4} style={{ padding: 40, textAlign: "center" }} className="dim">
                   조건에 맞는 공고가 없어요. 필터를 풀거나 <Link className="link" href="/add">공고를 직접 추가</Link>해 보세요.
                 </td>
               </tr>
@@ -218,71 +236,86 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
   );
 }
 
-function JobRow({ r, inGroup = false }: { r: Row; inGroup?: boolean }) {
+/** Row background by my status: applied / in progress tinted, offer stronger, rejected and withdrawn faded. */
+function mineClass(status: Status | "") {
+  if (status === "applied" || status === "in_progress") return "mine";
+  if (status === "offer") return "mine offer";
+  if (status === "rejected" || status === "withdrawn") return "mine out";
+  return "";
+}
+
+function Chips({ r }: { r: Row }) {
+  if (!r.tags.length && !r.pay) return null;
   return (
-    <tr className={[r.closed ? "closed" : "", inGroup ? "inco" : ""].join(" ").trim() || undefined}>
+    <span className="tags">
+      {r.pay && <span className="chip pay" title={r.pay.startsWith("예상") ? "공고가 아니라 levels.fyi·크레딧잡 등에서 찾은 추정치" : "공고에 적힌 연봉"}>{r.pay}</span>}
+      {r.tags.slice(0, 3).map((t) => <span key={t} className="chip">{t}</span>)}
+    </span>
+  );
+}
+
+function JobRow({ r }: { r: Row }) {
+  return (
+    <tr className={[r.closed ? "closed" : "", mineClass(r.myStatus)].join(" ").trim() || undefined}>
       <td className="hcell"><HeartButton jobId={r.id} status={r.myStatus} /></td>
       <td title={r.reasons}><Fit score={r.score} /></td>
       <td>
         <Link href={`/jobs/${r.id}`} className="role">{r.title}</Link>
         <span className="co">
-          {inGroup ? (
-            r.category
-          ) : (
-            <>
-              <b style={{ fontWeight: 550 }}>{r.company}</b>
-              {r.oneLiner ? ` · ${r.oneLiner}` : ` · ${r.category}`}
-            </>
-          )}
+          <b style={{ fontWeight: 550 }}>{r.company}</b>
+          {r.oneLiner ? ` · ${r.oneLiner}` : ` · ${r.category}`}
         </span>
-        {(r.tags.length > 0 || r.pay) && (
-          <span className="tags">
-            {r.pay && <span className="chip pay" title={r.pay.startsWith("예상") ? "공고가 아니라 levels.fyi·크레딧잡 등에서 찾은 추정치" : "공고에 적힌 연봉"}>{r.pay}</span>}
-            {r.tags.slice(0, 3).map((t) => <span key={t} className="chip">{t}</span>)}
-          </span>
-        )}
+        <Chips r={r} />
       </td>
-      <td className="hide-m">
-        <span className="tag">{REGION_LABEL[r.region] ?? r.region}</span>{" "}
-        <span className="dim">{r.location}</span>
-      </td>
+      <td className="hide-m nowrap" title={r.location ?? ""}>{placeLabel(r.location, r.region)}</td>
       <td><Deadline date={r.deadline} /></td>
       <td className="hide-m dim">{sourceLabel(r.source)}</td>
-      <td><StatusSelect jobId={r.id} value={r.myStatus} /></td>
-      <td className="hide-m">
-        {r.others.length ? (
-          r.others.map((o) => (
-            <div key={o.name} className="nowrap">
-              <span className="dim">{o.name}</span> <StatusText status={o.status} label={o.label} />
-            </div>
-          ))
-        ) : (
-          <span className="dim">—</span>
-        )}
-      </td>
+      <td><StageSelect jobId={r.id} value={r.stage} text={r.stageText} /></td>
     </tr>
   );
 }
 
-export function StatusSelect({ jobId, value }: { jobId: string; value: Status | "" }) {
+/** One posting under an opened company: title, then place · deadline · field on one line, and my stage. */
+function RoleItem({ r }: { r: Row }) {
+  return (
+    <div className={["role-item", r.closed ? "closed" : "", mineClass(r.myStatus)].join(" ").trim()}>
+      <span className="ri-heart"><HeartButton jobId={r.id} status={r.myStatus} /></span>
+      <span className="ri-fit" title={r.reasons}><Fit score={r.score} /></span>
+      <span className="ri-main">
+        <Link href={`/jobs/${r.id}`} className="role">{r.title}</Link>
+        <span className="co">
+          <span title={r.location ?? ""}>{placeLabel(r.location, r.region)}</span> · <Deadline date={r.deadline} /> · {r.category}
+        </span>
+        <Chips r={r} />
+      </span>
+      <span className="ri-stage"><StageSelect jobId={r.id} value={r.stage} text={r.stageText} /></span>
+    </div>
+  );
+}
+
+/** Stage picker; 불합격 shows where it happened ("불합격 · 2차 면접 탈락"). */
+export function StageSelect({ jobId, value, text }: { jobId: string; value: Stage | ""; text?: string }) {
   const [v, setV] = useState(value);
   const [pending, start] = useTransition();
   useEffect(() => setV(value), [value]);
+  const cls = v === "doc" || v === "iv1" || v === "iv2" || v === "iv3" || v === "final" ? "in_progress" : v;
   return (
     <select
-      className={`stsel ${v ? `st-${v}` : ""}`}
+      className={`stsel ${cls ? `st-${cls}` : ""}`}
       value={v}
       disabled={pending}
-      aria-label="내 상태"
+      aria-label="내 단계"
       onChange={(e) => {
-        const next = e.target.value as Status | "";
+        const next = e.target.value as Stage | "";
         setV(next);
-        start(() => setStatus(jobId, next));
+        start(() => setStage(jobId, next));
       }}
     >
       <option value="">—</option>
-      {STATUSES.map((s) => (
-        <option key={s.id} value={s.id}>{s.label}</option>
+      {STAGES.map((s) => (
+        <option key={s.id} value={s.id}>
+          {s.id === "rejected" && value === "rejected" && text ? `불합격 · ${text}` : s.label}
+        </option>
       ))}
     </select>
   );

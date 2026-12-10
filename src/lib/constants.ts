@@ -67,9 +67,39 @@ export function stageLabel(status: string | null | undefined, rounds: Round[]) {
   if (!status) return "—";
   if (status === "offer" || status === "withdrawn" || status === "saved") return statusLabel(status);
   const last = [...rounds].sort((a, b) => a.seq - b.seq).at(-1);
-  if (status === "rejected") return last ? `${last.name} 탈락` : "서류 탈락";
+  if (status === "rejected") return !last ? "서류 탈락" : last.result === "failed" ? `${last.name} 탈락` : `${last.name} 후 탈락`;
   if (!last) return "서류 대기";
   return `${last.name} ${RESULT_LABEL[last.result]}`;
+}
+
+/**
+ * The one-pick stage list on the board and 지원 목록. Picking a stage writes the status and fills the rounds
+ * behind it (setStage in actions.ts), so stats can still tell where a rejection happened.
+ */
+export const STAGES = [
+  { id: "saved", label: "관심" },
+  { id: "applied", label: "지원함" },
+  { id: "doc", label: "서류 통과" },
+  { id: "iv1", label: "1차 면접" },
+  { id: "iv2", label: "2차 면접" },
+  { id: "iv3", label: "3차 면접" },
+  { id: "final", label: "최종 면접" },
+  { id: "offer", label: "오퍼" },
+  { id: "rejected", label: "불합격" },
+  { id: "withdrawn", label: "철회" },
+] as const;
+export type Stage = (typeof STAGES)[number]["id"];
+/** Round names setStage writes (only these are removed again when a stage is picked back) */
+export const AUTO_ROUNDS = ["서류 통과", "1차 면접", "2차 면접", "3차 면접", "최종 면접"];
+
+/** Where one application is on the STAGES list, from its status and rounds. */
+export function stageOf(status: string | null | undefined, rounds: Round[]): Stage | "" {
+  if (!status) return "";
+  if (status !== "in_progress") return status as Stage;
+  const ivs = rounds.filter((r) => r.kind === "interview");
+  if (ivs.some((r) => r.name === "최종 면접")) return "final";
+  if (!ivs.length) return "doc";
+  return ivs.length >= 3 ? "iv3" : ivs.length === 2 ? "iv2" : "iv1";
 }
 
 export const REGIONS = [
