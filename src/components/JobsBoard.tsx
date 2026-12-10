@@ -7,6 +7,7 @@ import { CATEGORIES, STAGES, sourceLabel, type Stage, type Status } from "@/lib/
 import { placeLabel } from "@/lib/place";
 import { Deadline, Fit, REGION_LABEL } from "./bits";
 import { HeartButton } from "./Interest";
+import CompanyLogo from "./CompanyLogo";
 import { DropButton, PostingDetails } from "./PostingDrop";
 
 export type Row = {
@@ -30,7 +31,15 @@ export type Row = {
   stage: Stage | "";
   /** "2차 면접 탈락", "서류 대기": where I am, shown next to 불합격 */
   stageText: string;
+  /** visa sponsorship as the posting says it: yes / no / null (not said) */
+  sponsorship: string | null;
+  /** "26·27년 졸업 · 학사 이상" */
+  eligibility: string;
+  /** company website for the logo ("" → letter tile) */
+  domain: string;
 };
+
+type Visa = "all" | "yes" | "notno";
 
 type Sort = "fit" | "new" | "deadline";
 type View = "company" | "job";
@@ -44,6 +53,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("fit");
   const [showClosed, setShowClosed] = useState(false);
+  const [visa, setVisa] = useState<Visa>("all");
   const [page, setPage] = useState(1);
   const [view, setView] = useState<View>("company");
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -57,13 +67,14 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
       if (s.sort) setSort(s.sort);
       if (s.track) setTrack(s.track);
       if (s.view) setView(s.view);
+      if (s.visa) setVisa(s.visa);
     } catch {}
   }, []);
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ region, cat, sort, track, view }));
+      localStorage.setItem(KEY, JSON.stringify({ region, cat, sort, track, view, visa }));
     } catch {}
-  }, [region, cat, sort, track, view]);
+  }, [region, cat, sort, track, view, visa]);
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -73,6 +84,8 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
       if (cat !== "all" && r.category !== cat) return false;
       if (track === "untracked" && r.myStatus) return false;
       if (track === "tracked" && !r.myStatus) return false;
+      if (visa === "yes" && r.sponsorship !== "yes") return false;
+      if (visa === "notno" && r.sponsorship === "no") return false;
       if (needle && !`${r.title} ${r.company} ${r.location ?? ""} ${r.tags.join(" ")} ${r.oneLiner}`.toLowerCase().includes(needle)) return false;
       return true;
     });
@@ -84,7 +97,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
       return da.localeCompare(db);
     });
     return out;
-  }, [rows, region, cat, track, q, sort, showClosed]);
+  }, [rows, region, cat, track, q, sort, showClosed, visa]);
 
   // 회사별: one group per company, in the order its best posting appears in the sorted list
   const groups = useMemo(() => {
@@ -94,7 +107,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
   }, [list]);
 
   // back to page 1 whenever the filters change
-  useEffect(() => setPage(1), [region, cat, track, q, sort, showClosed, view]);
+  useEffect(() => setPage(1), [region, cat, track, q, sort, showClosed, view, visa]);
   const total = view === "company" ? groups.length : list.length;
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
   const cur = Math.min(page, pages);
@@ -137,6 +150,11 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
           <option value="all">전체 공고</option>
           <option value="untracked">아직 안 본 공고</option>
           <option value="tracked">내가 표시한 공고</option>
+        </select>
+        <select id="f-visa" value={visa} onChange={(e) => setVisa(e.target.value as Visa)} aria-label="비자 스폰서">
+          <option value="all">비자 전체</option>
+          <option value="notno">스폰서 안 됨 빼기</option>
+          <option value="yes">스폰서 가능만</option>
         </select>
         <select id="f-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="정렬">
           <option value="fit">적합도순</option>
@@ -201,7 +219,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
                         </td>
                         <td title="이 회사에서 나한테 제일 잘 맞는 공고"><Fit score={best} /></td>
                         <td colSpan={2}>
-                          <span className="role">{g.company}</span>
+                          <span className="role co-name"><CompanyLogo name={g.company} domain={g.roles[0].domain} />{g.company}</span>
                           <span className="co">
                             공고 {g.roles.length}개
                             {strong > 0 && ` · 75+ ${strong}개`}
@@ -247,9 +265,13 @@ function mineClass(status: Status | "") {
 }
 
 function Chips({ r }: { r: Row }) {
-  if (!r.tags.length && !r.pay) return null;
+  const visa = r.region === "UK" && r.sponsorship;
+  if (!r.tags.length && !r.pay && !visa && !r.eligibility) return null;
   return (
     <span className="tags">
+      {visa === "yes" && <span className="chip visa yes" title="공고에 비자 스폰서가 가능하다고 적혀 있어요">스폰서 가능</span>}
+      {visa === "no" && <span className="chip visa no" title="공고에 비자 스폰서가 안 되거나 영국 취업 자격이 필요하다고 적혀 있어요">스폰서 안 됨</span>}
+      {r.eligibility && <span className="chip elig" title="공고 본문에서 읽은 지원 자격">{r.eligibility}</span>}
       {r.pay && <span className="chip pay" title={r.pay.startsWith("예상") ? "공고가 아니라 levels.fyi·크레딧잡 등에서 찾은 추정치" : "공고에 적힌 연봉"}>{r.pay}</span>}
       {r.tags.slice(0, 3).map((t) => <span key={t} className="chip">{t}</span>)}
     </span>
@@ -267,7 +289,7 @@ function JobRow({ r }: { r: Row }) {
       <td>
         <Link href={`/jobs/${r.id}`} className="role">{r.title}</Link>
         <span className="co">
-          <b style={{ fontWeight: 550 }}>{r.company}</b>
+          <span className="co-name"><CompanyLogo name={r.company} domain={r.domain} size={16} /><b style={{ fontWeight: 550 }}>{r.company}</b></span>
           {r.oneLiner ? ` · ${r.oneLiner}` : ` · ${r.category}`}
         </span>
         <Chips r={r} />

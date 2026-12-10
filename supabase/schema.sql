@@ -283,3 +283,8 @@ alter table public.companies
 
 alter table public.jobs
   add column if not exists start_info text;    -- 입사 시작일 as the posting says it, e.g. "2027년 6월 14일 (8주 인턴)", "공고에 명시 없음"
+
+-- 006: visa sponsorship and who can apply, read from each posting's own text when it is collected (src/lib/extract.ts).
+alter table public.jobs
+  add column if not exists sponsorship text,   -- 'yes' (sponsor available) / 'no' (no sponsorship, right to work needed) / null (not said)
+  add column if not exists eligibility text;   -- e.g. "26·27년 졸업 · 학사 이상"

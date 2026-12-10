@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdmin } from "@/lib/supabase/server";
 import { scoreJobs } from "@/lib/scoring";
 import { companyKey, dedupeJobs } from "@/lib/dedupe";
-import { extractParts } from "@/lib/extract";
+import { eligibilityOf, extractParts, sponsorshipOf } from "@/lib/extract";
 
 export const dynamic = "force-dynamic";
 
@@ -100,6 +100,36 @@ export async function POST(req: Request) {
     if (!noCol) {
       for (const r of (haveStart ?? []) as { url: string; start_info: string | null }[]) {
         if (!r.start_info) await db.from("jobs").update({ start_info: startInfo.get(r.url)!.slice(0, 200) }).eq("url", r.url);
+      }
+    }
+  }
+
+  // 비자 스폰서 and 지원 자격 from the posting text (columns from migration 006; skipped before it).
+  // Only rows whose value changed are written; rows that get the same value go in one update.
+  {
+    const group = (m: Map<string | null, string[]>, v: string | null, url: string) => m.set(v, [...(m.get(v) ?? []), url]);
+    const urls = rows.map((r) => r.url);
+    const stored = new Map<string, { sponsorship: string | null; eligibility: string | null }>();
+    let hasCols = true;
+    for (let i = 0; i < urls.length && hasCols; i += 300) {
+      const { data, error } = await db.from("jobs").select("url,sponsorship,eligibility").in("url", urls.slice(i, i + 300));
+      if (error) hasCols = false;
+      for (const r of (data ?? []) as { url: string; sponsorship: string | null; eligibility: string | null }[]) stored.set(r.url, r);
+    }
+    if (hasCols) {
+      const bySponsor = new Map<string | null, string[]>();
+      const byElig = new Map<string | null, string[]>();
+      for (const r of rows) {
+        const sp = sponsorshipOf(`${r.title}\n${r.description ?? ""}`);
+        const el = eligibilityOf(r.description, r.title) || null;
+        const old = stored.get(r.url);
+        if ((old?.sponsorship ?? null) !== sp) group(bySponsor, sp, r.url);
+        if ((old?.eligibility ?? null) !== el) group(byElig, el, r.url);
+      }
+      for (const [col, m] of [["sponsorship", bySponsor], ["eligibility", byElig]] as const) {
+        for (const [v, list] of m) {
+          for (let i = 0; i < list.length; i += 300) await db.from("jobs").update({ [col]: v }).in("url", list.slice(i, i + 300));
+        }
       }
     }
   }
