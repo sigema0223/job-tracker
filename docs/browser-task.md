@@ -1,6 +1,7 @@
 # 브라우저 자동 수집 (Claude 데스크탑 앱 예약 작업)
 
 LinkedIn은 로그인된 브라우저가 있어야 읽을 수 있어서, Claude 데스크탑 앱의 **예약 작업**이 본인 Chrome(Claude in Chrome)으로 돌아요.
+같은 작업이 잡코리아·사람인·원티드·잡플래닛·점핏·리멤버의 공개 검색 결과도 함께 읽어요(로그인 없이).
 
 - 예약 시간에 컴퓨터, Claude 데스크탑 앱, Chrome이 켜져 있어야 해요. 꺼져 있던 날은 건너뛰어요.
 - LinkedIn·Indeed는 본인 계정이라도 자동 접근이 약관에 어긋나서 계정이 제한될 수 있어요.
@@ -38,12 +39,24 @@ Go slowly: one page at a time, wait a few seconds between pages, first page of r
    LinkedIn (last 24 hours, South Korea):
    - https://www.linkedin.com/jobs/search/?keywords=software%20engineer&location=South%20Korea&f_TPR=r86400&f_E=1%2C2
    - https://www.linkedin.com/jobs/search/?keywords=machine%20learning%20engineer&location=South%20Korea&f_TPR=r86400&f_E=1%2C2
+   Korean job sites (신입 filter where the site has one; newest first; first page only). Keywords for each site:
+   머신러닝, 컴퓨터비전, 의료영상 AI, 소프트웨어 엔지니어. These are public pages; do not log in.
+   If a URL below no longer opens a search, open the site and use its own search box with the same keyword.
+   - 잡코리아: https://www.jobkorea.co.kr/Search/?stext=<keyword>&careerType=1
+   - 사람인: https://www.saramin.co.kr/zf_user/search/recruit?searchword=<keyword>&exp_cd=1
+   - 원티드: https://www.wanted.co.kr/search?query=<keyword>&tab=position
+   - 잡플래닛: https://www.jobplanet.co.kr/job/search?q=<keyword>
+   - 점핏: https://jumpit.saramin.co.kr/search?keyword=<keyword>
+   - 리멤버: https://career.rememberapp.co.kr/job/postings?search=<keyword>
+   The same posting often appears on several sites: keep one (prefer the company's own page, then the site where the
+   full text is readable) and skip URLs in `known_urls`.
 
-3. For each kept posting (at most 25 per run), open it and read: company, title, location, deadline (YYYY-MM-DD if shown),
+3. For each kept posting (at most 40 per run), open it and read: company, title, location, deadline (YYYY-MM-DD if shown),
    the main requirements (up to 10 short bullet strings, keep the original language), and the description text (trim to ~4000 chars).
    Use the posting's own https URL without tracking parameters.
    region: "UK" for UK locations, "KR" for Korea. category: one of SWE, ML, Data, Research, PM, Consulting, Other.
-   source: linkedin. If the posting says "Apply on company website", still use the LinkedIn job URL (https://www.linkedin.com/jobs/view/<id>/).
+   source: linkedin, jobkorea, saramin, wanted, jobplanet, jumpit or remember (the site you read it on).
+   If a LinkedIn posting says "Apply on company website", still use the LinkedIn job URL (https://www.linkedin.com/jobs/view/<id>/).
 
 4. For each posting and each profile, score fit 0-100 from that person's cv_text: seniority match, required skills they have,
    degree/visa/language requirements. Give `reasons` (one sentence, Korean) and `gaps` (one sentence, Korean, or "").
