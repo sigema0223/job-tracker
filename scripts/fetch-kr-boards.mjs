@@ -22,6 +22,8 @@ const UA = "Mozilla/5.0 (compatible; personal-job-tracker/1.0; +https://github.c
 const MAX_KEYWORDS = Number(cfg.max_keywords ?? 15);
 let KNOWN = new Set(); // posting URLs already in the tracker with their full text (not opened again)
 let NEEDS_TEXT = new Set(); // in the tracker but the full text was never read
+let NEED_SIZE = []; // Korean companies in the tracker whose 사람인 기업형태 is still unknown
+const MAX_SIZES = Number(cfg.max_sizes ?? 100);
 const MAX_DETAILS = Number(cfg.max_details ?? 150);
 const KEYWORDS = await loadKeywords();
 const BIG = (cfg.companies ?? []).map(String).filter(Boolean);
@@ -168,7 +170,7 @@ const DETAILS = {
 
 const seen = new Set();
 const jobs = [];
-for (const [site, on] of Object.entries(cfg.sites)) {
+for (const [site, on] of Object.entries(process.env.SIZE_TEST ? {} : cfg.sites)) {
   if (!on || !SITES[site]) continue;
   let kept = 0;
   let found = 0;
@@ -227,6 +229,26 @@ for (const j of jobs) {
 }
 console.log(`opened ${opened} new postings for their full text`);
 
+// 기업형태 (대기업 / 중견기업 / 중소기업, 코스피, 1000대기업 …) from 사람인 기업정보, for 한국: 중견 이상만.
+// Size belongs to the company, not the posting, so it covers that company's postings from every site.
+// SIZE_TEST="카카오,와이톤" checks the lookup alone.
+const sizeNames = process.env.SIZE_TEST ? process.env.SIZE_TEST.split(",") : [...NEED_SIZE].sort(() => Math.random() - 0.5);
+const sizes = [];
+for (const name of sizeNames.slice(0, MAX_SIZES)) {
+  try {
+    const size = await saraminSize(name);
+    if (size) sizes.push({ name, size });
+  } catch (e) {
+    console.log(`✗ size ${name}: ${e.message}`);
+  }
+  await sleep(800);
+}
+console.log(`company size: ${sizes.length} of ${Math.min(sizeNames.length, MAX_SIZES)} found`);
+if (process.env.SIZE_TEST) {
+  console.log(sizes);
+  process.exit(0);
+}
+
 console.log(`\n${jobs.length} jobs from Korean job sites`);
 if (DRY) {
   console.log(JSON.stringify(jobs.slice(0, 5), null, 2));
@@ -248,8 +270,42 @@ for (let i = 0; i < jobs.length; i += 100) {
   console.log(`ingest ${i}-${i + 100}: ${res.status} ${out.slice(0, 300)}`);
   if (!res.ok) process.exitCode = 1;
 }
+if (sizes.length) {
+  const res = await fetch(`${SITE_URL}/api/ingest`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+    body: JSON.stringify({ companies: sizes }),
+  });
+  console.log(`ingest sizes: ${res.status} ${(await res.text()).slice(0, 200)}`);
+}
 
 /* ---------- helpers ---------- */
+
+/** "1000대기업, 대기업, 코스닥" for a company, from the matching 사람인 기업정보 page; "" when not found. */
+async function saraminSize(name) {
+  const key = (x) => x.toLowerCase().replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|\s+/g, "");
+  const want = key(cleanCompany(name));
+  if (!want) return "";
+  const html = await getText(`https://www.saramin.co.kr/zf_user/search/company?searchword=${encodeURIComponent(cleanCompany(name))}`);
+  // only an exact name match: a search for "카카오" also lists 카카오뱅크, 카카오페이 …
+  let csn = "";
+  for (const m of html.matchAll(/class="corp_name"><a href="\/zf_user\/company-info\/view\?csn=([^"&]+)"[^>]*title="([^"]*)"/g)) {
+    if (key(decode(m[2])) === want) {
+      csn = m[1];
+      break;
+    }
+  }
+  if (!csn) return "";
+  await sleep(500);
+  const page = await getText(`https://www.saramin.co.kr/zf_user/company-info/view?csn=${csn}`);
+  const line = page.match(/기업형태:\s*([^<\n]+)/)?.[1] ?? page.match(/기업형태 : ([^"]+?), 업종/)?.[1] ?? "";
+  return line
+    .split(",")
+    .map((x) => x.trim())
+    .filter((x) => x && !/외부감사|주식회사|유한회사|병역특례|수출입|투자기업|^기타$|법인$/.test(x))
+    .join(", ")
+    .slice(0, 40);
+}
 
 /** Union of everyone's 설정 키워드, most shared first; falls back to config keywords. */
 async function loadKeywords() {
@@ -258,8 +314,9 @@ async function loadKeywords() {
   try {
     const res = await fetch(`${SITE_URL}/api/profiles`, { headers: { authorization: `Bearer ${SECRET}` } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const { profiles = [], known_urls = [], needs_text = [] } = await res.json();
+    const { profiles = [], known_urls = [], needs_text = [], companies_need_size = [] } = await res.json();
     NEEDS_TEXT = new Set(needs_text);
+    NEED_SIZE = companies_need_size;
     KNOWN = new Set(known_urls.filter((u) => !NEEDS_TEXT.has(u)));
     // take one word from each person in turn, in the order they wrote them, so one long list
     // cannot use up every slot (words several people share are picked once)

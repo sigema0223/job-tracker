@@ -27,7 +27,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <PixelAvatar avatar={me.profile?.avatar} seed={me.user.id} size={26} halo={!!me.profile?.graduated_at} />
               <span className="nt-name">{me.profile?.display_name}</span>
             </Link>
-            <form action={signOut}>
+            <form action={signOut} className="me-out">
               <button className="btn" style={{ padding: "4px 10px" }}>로그아웃</button>
             </form>
           </div>

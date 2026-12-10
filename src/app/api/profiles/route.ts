@@ -45,9 +45,14 @@ export async function GET(req: Request) {
     .in("source", ["saramin", "jobkorea", "jumpit", "wanted"])
     .limit(3000);
   const needsText = (krRows ?? []).filter((j) => (j.description ?? "").length < 600).map((j) => j.url);
+  // Korean companies whose 사람인 기업형태 (companies.size) is still unknown, for 한국: 중견 이상만 (src/lib/tier.ts)
+  const { data: krCos } = await db.from("jobs").select("company").eq("status", "open").eq("region", "KR").limit(5000);
+  const sized = new Set((allCompanies ?? []).filter((c) => /기업|공사|공단|코스피|코스닥|스타트업|개인사업자|외국계|기관|단체/.test(c.size ?? "")).map((c) => c.name));
   return NextResponse.json({
     profiles: profiles ?? [],
     needs_text: needsText,
+    // look these up on 사람인 and send companies:[{name, size}] (up to 100 a day)
+    companies_need_size: [...new Set((krCos ?? []).map((j) => j.company))].filter((c) => !sized.has(c)).slice(0, 300),
     watch_companies: (watch ?? []).map((w) => ({ user: idToName.get(w.user_id) ?? "", name: w.name, careers_url: w.careers_url, region: w.region, last_checked_at: w.last_checked_at })),
     alerted_urls: (alerted ?? []).map((a) => a.url),
     known_urls: open.map((j) => j.url),
