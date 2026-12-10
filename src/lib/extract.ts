@@ -101,3 +101,61 @@ export function postingInfo(job: JobLike): PostingInfo {
     fullText: desc.length > 600,
   };
 }
+
+/* ---------- visa sponsorship and who can apply (no AI) ---------- */
+
+// "we are unable to sponsor", "must have the right to work in the UK", "no visa sponsorship", Simplify's "Does Not Offer Sponsorship"
+const NO_SPONSOR = [
+  /(unable|not able|cannot|can['’]?t|do(es)? not|don['’]?t|will not|won['’]?t|are not in a position) to (offer |provide |support )?(visa |work permit |immigration )?sponsor/i,
+  /(do(es)? not|don['’]?t|cannot|can['’]?t|will not|won['’]?t) (offer|provide|support) (any )?(visa |work permit |immigration )?sponsorship/i,
+  /\bno (visa |work permit )?sponsorship\b/i,
+  /sponsorship (is |will )?not (be )?(available|provided|offered|possible)/i,
+  /without (the need for |requiring )?(visa |current or future |future )?sponsorship/i,
+  /must (already )?(have|hold|possess) (the |an |a )?(full |existing |current |unrestricted )?right to work/i,
+  /not (able to )?(eligible for|offer) (visa )?sponsorship/i,
+];
+// "visa sponsorship is available", "we can sponsor", Simplify's "Offers Sponsorship"
+const YES_SPONSOR = [
+  /(visa|skilled worker|work permit|immigration) sponsorship (is |will be |can be )?(available|provided|offered|possible)/i,
+  /\b(we|we['’]?ll|we will|we can|we are able to|able to|happy to) (offer |provide )?(visa |work permit )?sponsor(ship)?\b(?! not)/i,
+  /\boffers? (visa )?sponsorship\b/i,
+  /sponsorship (is )?available/i,
+];
+
+/** "yes" / "no" when the text says so about visa sponsorship, otherwise null. "no" wins when both appear. */
+export function sponsorshipOf(text: string | null | undefined): "yes" | "no" | null {
+  const t = String(text ?? "").replace(/\s+/g, " ");
+  if (!t) return null;
+  if (NO_SPONSOR.some((re) => re.test(t))) return "no";
+  if (YES_SPONSOR.some((re) => re.test(t))) return "yes";
+  return null;
+}
+
+/**
+ * Who can apply, in a few words: graduation years and the lowest degree asked for,
+ * e.g. "26·27년 졸업 · 학사 이상", "졸업예정자 · 석사 이상". Empty when the text does not say.
+ */
+export function eligibilityOf(text: string | null | undefined, title = ""): string {
+  const t = `${title}\n${String(text ?? "")}`.replace(/[ \t]+/g, " ");
+  const parts: string[] = [];
+
+  // graduation years from sentences that talk about graduating (2025-2031)
+  const years = new Set<number>();
+  for (const s of t.split(/(?<=[.!?\n])\s+|\n/)) {
+    // only sentences about when someone graduates ("2027 Graduate Programme" is a start year, not this)
+    if (!/graduat(ing|ion|ed)|graduates? (in|by|between|of|from)|\b20\d\d( (or|and) 20\d\d| ?[-/&] ?20\d\d)? (graduates|grads)\b|class of|졸업|complet\w* (your |their |a )?(degree|studies)/i.test(s) || s.length > 300) continue;
+    for (const m of s.matchAll(/\b(20(2[5-9]|3[01]))\b|['’](2[5-9]|3[01])\b/g)) years.add(Number(m[1] ?? `20${m[3]}`));
+  }
+  if (years.size && years.size <= 4) parts.push(`${[...years].sort().map((y) => String(y).slice(2)).join("·")}년 졸업`);
+  else if (/졸업\s*예정/.test(t)) parts.push("졸업예정자");
+
+  // the lowest degree mentioned as asked for
+  const phd = /\b(ph\.?\s?d|doctoral|doctorate|dphil)\b|박사/i.test(t);
+  const master = /\b(master['’]?s|msc|m\.sc|meng|mphil|mres)\b|석사/i.test(t);
+  const bachelor = /\b(bachelor['’]?s|bsc|b\.sc|beng|ba\/bs|bs\/ba|undergraduate degree|degree in)\b|학사|대졸|4년제/i.test(t);
+  if (bachelor) parts.push("학사 이상");
+  else if (master) parts.push("석사 이상");
+  else if (phd) parts.push("박사");
+
+  return parts.join(" · ");
+}

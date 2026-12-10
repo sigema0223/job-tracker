@@ -17,6 +17,8 @@ export const BANNER_STYLES: Record<string, { cloth: string; trim: string; ink: s
   banner_forest: { cloth: "#2f6e4b", trim: "#e9d8a6", ink: "#ffffff" },
   banner_royal: { cloth: "#3b2a7a", trim: "#f4c542", ink: "#ffffff" },
   banner_midnight: { cloth: "#1f2a44", trim: "#8fb3ff", ink: "#ffffff" },
+  banner_sakura: { cloth: "#f4c1cf", trim: "#ffffff", ink: "#7a3248" },
+  banner_mint: { cloth: "#bfe5d3", trim: "#fffaf0", ink: "#2f5e4a" },
 };
 
 const esc = (s: string) =>

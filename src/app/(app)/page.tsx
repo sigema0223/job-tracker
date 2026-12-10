@@ -1,12 +1,18 @@
 import { loadBoard } from "@/lib/data";
 import { stageLabel, stageOf } from "@/lib/constants";
+import { companyDomain } from "@/lib/logo";
 import JobsBoard, { type Row } from "@/components/JobsBoard";
 
 export default async function JobsPage() {
-  const { me, jobs, myScores, apps, rounds, companies } = await loadBoard();
+  const { me, jobs, myScores, apps, rounds, companies } = await loadBoard("board");
   // my rounds per posting (already in seq order), for the stage picker
   const myRoundsByJob = new Map<string, typeof rounds>();
   for (const r of rounds) if (r.user_id === me.id) myRoundsByJob.set(r.job_id, [...(myRoundsByJob.get(r.job_id) ?? []), r]);
+
+  // one logo domain per company, from the known list or any of its posting links
+  const urlsByCompany = new Map<string, string[]>();
+  for (const j of jobs) urlsByCompany.set(j.company, [...(urlsByCompany.get(j.company) ?? []), j.url]);
+  const domains = new Map([...urlsByCompany].map(([c, urls]) => [c, companyDomain(c, urls)]));
 
   const rows: Row[] = jobs.map((j) => {
     const s = myScores.get(j.id);
@@ -32,6 +38,9 @@ export default async function JobsPage() {
       myStatus: mine?.status ?? "",
       stage: stageOf(mine?.status, myRounds),
       stageText: mine ? stageLabel(mine.status, myRounds) : "",
+      sponsorship: j.sponsorship ?? null,
+      eligibility: j.eligibility ?? "",
+      domain: domains.get(j.company) ?? "",
     };
   });
 

@@ -9,7 +9,6 @@ const LINKS = [
   { href: "/interest", label: "관심" },
   { href: "/applications", label: "지원 목록" },
   { href: "/alerts", label: "알림" },
-  { href: "/feed", label: "친구 현황" },
   { href: "/compare", label: "랭킹" },
   { href: "/shop", label: "상점" },
   { href: "/add", label: "공고 추가" },

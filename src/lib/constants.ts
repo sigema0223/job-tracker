@@ -168,8 +168,12 @@ export type Job = {
   region: "UK" | "KR" | "Other";
   category: string;
   description?: string | null;
-  requirements: string[];
-  summary: string[];
+  requirements?: string[];
+  summary?: string[];
+  /** 'yes' / 'no' / null: what the posting says about visa sponsorship (migration 006) */
+  sponsorship?: string | null;
+  /** e.g. "26·27년 졸업 · 학사 이상" (migration 006) */
+  eligibility?: string | null;
   tags: string[];
   salary: string | null;
   deadline: string | null;

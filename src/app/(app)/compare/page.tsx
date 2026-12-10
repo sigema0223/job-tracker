@@ -6,9 +6,21 @@ import { loadGameData, monthWinners } from "@/lib/gameServer";
 import { monthLabel, monthRange, pointsBetween } from "@/lib/game";
 import { NameTag, PixelAvatar, TitleChip } from "@/components/Pixel";
 import { StatusText } from "@/components/bits";
+import FriendFeed, { PageLinks } from "@/components/FriendFeed";
+import { createClient } from "@/lib/supabase/server";
 
-export default async function RankingPage({ searchParams }: { searchParams: Promise<{ sort?: string }> }) {
-  const { sort } = await searchParams;
+const JOBS_PER_PAGE = 15;
+
+export default async function RankingPage({ searchParams }: { searchParams: Promise<{ sort?: string; jp?: string; fp?: string }> }) {
+  const sp = await searchParams;
+  const { sort } = sp;
+  // one URL keeps the sort and both page numbers, so paging one list leaves the other where it was
+  const href = (patch: Record<string, string | number>, hash: string) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries({ sort: sp.sort ?? "", jp: sp.jp ?? "", fp: sp.fp ?? "", ...patch })) if (v && String(v) !== "1") q.set(k, String(v));
+    const qs = q.toString();
+    return `/compare${qs ? `?${qs}` : ""}#${hash}`;
+  };
   const metric = RANK_METRICS.find((m) => m.id === sort) ?? RANK_METRICS[0];
   const [{ me, jobs, apps, rounds }, game] = await Promise.all([loadBoard(), loadGameData()]);
   const byId = new Map(jobs.map((j) => [j.id, j]));
@@ -63,6 +75,11 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
   const jobRows = [...new Set(real.map((a) => a.job_id))]
     .map((jid) => byId.get(jid)!)
     .sort((a, b) => a.company.localeCompare(b.company) || a.title.localeCompare(b.title));
+  const jobPages = Math.max(1, Math.ceil(jobRows.length / JOBS_PER_PAGE));
+  const jp = Math.min(jobPages, Math.max(1, Number(sp.jp) || 1));
+  const jobPage = jobRows.slice((jp - 1) * JOBS_PER_PAGE, jp * JOBS_PER_PAGE);
+  const fp = Math.max(1, Number(sp.fp) || 1);
+  const supabase = await createClient();
   const maxWeek = Math.max(1, ...board.flatMap((b) => b.s.weekly.map((w) => w.count)));
 
   return (
@@ -170,7 +187,12 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
         )}
       </section>
 
-      <h2 style={{ marginTop: 30 }}>공고별</h2>
+      <section id="feed" style={{ marginTop: 30 }}>
+        <h2>친구 소식 <span className="dim" style={{ fontWeight: 400 }}>· 누가 어디에 지원했고 어디까지 갔는지, 반응으로 응원해 주세요</span></h2>
+        <FriendFeed supabase={supabase} meId={me.id} page={fp} href={(n) => href({ fp: n }, "feed")} />
+      </section>
+
+      <h2 id="byjob" style={{ marginTop: 30 }}>공고별 <span className="dim" style={{ fontWeight: 400 }}>· {jobRows.length}개</span></h2>
       <div className="tablewrap">
         <table className="matrix">
           <thead>
@@ -180,7 +202,7 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
             </tr>
           </thead>
           <tbody>
-            {jobRows.map((j) => (
+            {jobPage.map((j) => (
               <tr key={j.id}>
                 <td>
                   <Link href={`/jobs/${j.id}`} className="role">{j.company}</Link>
@@ -206,6 +228,7 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
           </tbody>
         </table>
       </div>
+      <PageLinks page={jp} pages={jobPages} href={(n) => href({ jp: n }, "byjob")} />
     </>
   );
 }

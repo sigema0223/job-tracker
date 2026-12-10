@@ -24,6 +24,7 @@ let KNOWN = new Set(); // posting URLs already in the tracker with their full te
 let NEEDS_TEXT = new Set(); // in the tracker but the full text was never read
 const MAX_DETAILS = Number(cfg.max_details ?? 150);
 const KEYWORDS = await loadKeywords();
+const BIG = (cfg.companies ?? []).map(String).filter(Boolean);
 console.log(`keywords (${KEYWORDS.length}): ${KEYWORDS.join(", ")}`);
 
 const SITES = {
@@ -171,7 +172,9 @@ for (const [site, on] of Object.entries(cfg.sites)) {
   if (!on || !SITES[site]) continue;
   let kept = 0;
   let found = 0;
-  for (const kw of KEYWORDS) {
+  // everyone's keywords, then big companies by name (their 공채 is posted here even when their own site
+  // loads jobs with JavaScript and cannot be read)
+  for (const { kw, company } of [...KEYWORDS.map((kw) => ({ kw, company: false })), ...BIG.map((kw) => ({ kw, company: true }))]) {
     try {
       const list = await SITES[site](kw);
       found += list.length;
@@ -180,7 +183,9 @@ for (const [site, on] of Object.entries(cfg.sites)) {
         // keep it if the search word itself is in the title/tags (some sites also match company blurbs), or it is clearly a tech role
         const hay = `${p.title} ${p.tags}`;
         const norm = (x) => x.toLowerCase().replace(/\s+/g, "");
-        if (!(norm(hay).includes(norm(kw)) || inc.test(hay)) || exc.test(p.title)) continue;
+        // a company search keeps only that company's own tech postings (not agencies that mention it)
+        const ok = company ? norm(cleanCompany(p.company)).includes(norm(kw)) && inc.test(hay) : norm(hay).includes(norm(kw)) || inc.test(hay);
+        if (!ok || exc.test(p.title)) continue;
         seen.add(p.url);
         kept++;
         jobs.push({
