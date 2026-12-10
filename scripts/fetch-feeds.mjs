@@ -3,7 +3,7 @@
 //   amazon    amazon.jobs search JSON (UK + Korea)
 //   naver     recruit.navercorp.com job list (신입 / 인턴 / 무관)
 //   kakao     careers.kakao.com job list (technology jobs)
-//   adzuna    Adzuna official API, UK (needs ADZUNA_APP_ID + ADZUNA_APP_KEY, skipped without them)
+//   adzuna    Adzuna official API, UK (needs ADZUNA_APP_ID + ADZUNA_APP_KEY, skipped without them; a paid plan is needed for daily use, the free key is 25 test calls)
 //   reed      Reed official API, UK, direct employers only (needs REED_API_KEY, skipped without it)
 // Runs in .github/workflows/collect.yml after fetch-ats.mjs, or locally:
 //   SITE_URL=https://your-site.vercel.app INGEST_SECRET=... node scripts/fetch-feeds.mjs
