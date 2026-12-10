@@ -8,7 +8,7 @@ export default async function ApplicationsPage() {
   const { me, jobs, myScores, apps, rounds } = await loadBoard();
   const byId = new Map(jobs.map((j) => [j.id, j]));
   const mine = apps
-    .filter((a) => a.user_id === me.id && a.status !== "saved" && byId.has(a.job_id))
+    .filter((a) => a.user_id === me.id && byId.has(a.job_id))
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   const myRounds = rounds.filter((r) => r.user_id === me.id);
   const roundsFor = (jobId: string) => myRounds.filter((r) => r.job_id === jobId);
@@ -20,8 +20,7 @@ export default async function ApplicationsPage() {
           <h1>지원 목록</h1>
           <div className="sub">
             상태별로 묶었어요. 회사마다 다른 전형 단계는 공고를 열어서 추가하세요. 통계는{" "}
-            <Link href={`/people/${me.id}`} className="link">내 현황</Link>에, 아직 고민 중인 공고는{" "}
-            <Link href="/interest" className="link">관심</Link>에 있어요.
+            <Link href={`/people/${me.id}`} className="link">내 현황</Link>에 있어요.
           </div>
         </div>
       </div>
@@ -76,7 +75,7 @@ export default async function ApplicationsPage() {
 
       {!mine.length && (
         <div className="card dim" style={{ textAlign: "center", padding: 40 }}>
-          아직 지원한 공고가 없어요. <Link href="/interest" className="link">관심</Link>에서 고민 중인 공고를 지원함으로 옮겨보세요.
+          아직 표시한 공고가 없어요. <Link href="/" className="link">공고 목록</Link>에서 상태를 골라보세요.
         </div>
       )}
     </>

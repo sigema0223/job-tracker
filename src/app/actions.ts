@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createAdmin, createClient, requireUser } from "@/lib/supabase/server";
 import { STATUSES, today, type RoundKind, type RoundResult, type Status } from "@/lib/constants";
 import { scoreJobs } from "@/lib/scoring";
+import { logActivity } from "@/lib/activity";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -85,6 +86,10 @@ async function writeApplication(
   if (error) return error.message;
   if (prev?.status !== status) {
     await db.from("application_events").insert({ user_id: userId, job_id: jobId, status });
+    const was = prev?.status ?? "saved";
+    if (status === "applied" && was === "saved") await logActivity(userId, jobId, "applied");
+    if (status === "offer") await logActivity(userId, jobId, "offer");
+    if (status === "rejected") await logActivity(userId, jobId, "rejected");
   }
   return null;
 }
@@ -108,64 +113,6 @@ export async function saveApplication(jobId: string, _: FormState, form: FormDat
   if (err) return { error: err };
   revalidatePath("/", "layout");
   return { ok: "저장했어요." };
-}
-
-/** Interest list: a short note on why I'm thinking about this one. */
-export async function saveNote(jobId: string, notes: string) {
-  const { supabase, user } = await requireUser();
-  await supabase
-    .from("applications")
-    .update({ notes: notes.slice(0, 2000), updated_at: new Date().toISOString() })
-    .eq("user_id", user.id)
-    .eq("job_id", jobId);
-  revalidatePath("/interest");
-}
-
-/** Add a posting by link straight into my interest list (status "saved"), staying on the page. */
-export async function addInterest(_: FormState, form: FormData): Promise<FormState> {
-  const { supabase, user } = await requireUser();
-  const url = String(form.get("url") ?? "").trim();
-  if (!/^https:\/\//.test(url)) return { error: "https:// 로 시작하는 공고 링크를 넣어주세요." };
-
-  const { data: existing } = await supabase.from("jobs").select("id").eq("url", url).maybeSingle();
-  let jobId = existing?.id as string | undefined;
-  if (!jobId) {
-    const title = String(form.get("title") ?? "").trim();
-    const company = String(form.get("company") ?? "").trim();
-    if (!title || !company) return { error: "처음 보는 링크예요. 회사와 직무명을 같이 넣어주세요." };
-    const { data, error } = await supabase
-      .from("jobs")
-      .insert({
-        url,
-        source: "manual",
-        company,
-        title,
-        region: String(form.get("region") || "Other"),
-        category: String(form.get("category") || "Other"),
-        deadline: String(form.get("deadline") ?? "") || null,
-        added_by: user.id,
-      })
-      .select("id,title,description,requirements,category")
-      .single();
-    if (error) return { error: error.message };
-    jobId = data.id;
-    const admin = createAdmin();
-    const { data: profiles } = await admin.from("profiles").select("id,keywords");
-    await scoreJobs(admin, [data], profiles ?? []);
-  }
-
-  const { data: app } = await supabase
-    .from("applications")
-    .select("status")
-    .eq("user_id", user.id)
-    .eq("job_id", jobId!)
-    .maybeSingle();
-  if (app && app.status !== "saved") return { error: "이미 지원 목록에 있는 공고예요." };
-  const notes = String(form.get("notes") ?? "").trim();
-  const err = await writeApplication(supabase, user.id, jobId!, "saved", notes ? { notes } : {});
-  if (err) return { error: err };
-  revalidatePath("/", "layout");
-  return { ok: existing ? "이미 있던 공고라 관심에 추가했어요." : "관심에 추가했어요." };
 }
 
 /* ---------- jobs ---------- */
@@ -253,16 +200,22 @@ export async function addRound(jobId: string, _: FormState, form: FormData): Pro
     .order("seq", { ascending: false })
     .limit(1)
     .maybeSingle();
+  const cleanKind = ["test", "interview", "other"].includes(kind) ? kind : "other";
+  const cleanResult = ["pending", "passed", "failed"].includes(result) ? result : "pending";
   const { error } = await supabase.from("application_rounds").insert({
     user_id: user.id,
     job_id: jobId,
     seq: (last?.seq ?? 0) + 1,
-    kind: ["test", "interview", "other"].includes(kind) ? kind : "other",
+    kind: cleanKind,
     name: name.slice(0, 80),
     date: String(form.get("date") ?? "") || null,
-    result: ["pending", "passed", "failed"].includes(result) ? result : "pending",
+    result: cleanResult,
+    result_at: cleanResult === "pending" ? null : new Date().toISOString(),
   });
   if (error) return { error: error.message };
+  if (!last) await logActivity(user.id, jobId, "invited", name);
+  else if (cleanKind === "interview") await logActivity(user.id, jobId, "interview", name);
+  if (cleanResult === "passed") await logActivity(user.id, jobId, "passed", name);
   await syncStatusFromRounds(supabase, user.id, jobId);
   revalidatePath("/", "layout");
   return { ok: "추가했어요." };
@@ -270,7 +223,15 @@ export async function addRound(jobId: string, _: FormState, form: FormData): Pro
 
 export async function setRoundResult(roundId: string, jobId: string, result: RoundResult) {
   const { supabase, user } = await requireUser();
-  await supabase.from("application_rounds").update({ result }).eq("id", roundId).eq("user_id", user.id);
+  if (!["pending", "passed", "failed"].includes(result)) return;
+  const { data: prev } = await supabase.from("application_rounds").select("result,name").eq("id", roundId).eq("user_id", user.id).maybeSingle();
+  if (!prev) return;
+  await supabase
+    .from("application_rounds")
+    .update({ result, result_at: result === "pending" ? null : new Date().toISOString() })
+    .eq("id", roundId)
+    .eq("user_id", user.id);
+  if (result === "passed" && prev.result !== "passed") await logActivity(user.id, jobId, "passed", prev.name);
   await syncStatusFromRounds(supabase, user.id, jobId);
   revalidatePath("/", "layout");
 }

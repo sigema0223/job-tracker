@@ -24,6 +24,8 @@ export type Round = {
   name: string;
   date: string | null;
   result: RoundResult;
+  created_at?: string;
+  result_at?: string | null;
 };
 
 export const ROUND_KINDS: { id: RoundKind; label: string }[] = [
@@ -147,6 +149,24 @@ export type Profile = {
   cv_text: string;
   keywords: string[];
 };
+
+/** Public part of a profile (what friends can read). */
+export type PublicProfile = {
+  id: string;
+  display_name: string;
+  bio: string;
+  avatar: unknown;
+  title_id: string | null;
+  room: { wall?: string; floor?: string; hidden?: string[] } | null;
+  owned: string[];
+  coins_spent: number;
+  graduated_at: string | null;
+  graduated_job_id: string | null;
+  share_rejections: boolean;
+  created_at: string;
+};
+export const PUBLIC_PROFILE_COLS =
+  "id,display_name,bio,avatar,title_id,room,owned,coins_spent,graduated_at,graduated_job_id,share_rejections,created_at";
 
 /** Local date as YYYY-MM-DD (never toISOString, which is UTC). */
 export function today() {

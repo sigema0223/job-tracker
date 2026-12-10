@@ -2,22 +2,29 @@ import Link from "next/link";
 import { loadBoard } from "@/lib/data";
 import { stageLabel } from "@/lib/constants";
 import { personStats, POINTS_RULE, RANK_METRICS } from "@/lib/stats";
+import { loadGameData, monthWinners } from "@/lib/gameServer";
+import { monthLabel, monthRange, pointsBetween } from "@/lib/game";
+import { NameTag, PixelAvatar, TitleChip } from "@/components/Pixel";
 import { StatusText } from "@/components/bits";
 
-export default async function ComparePage({ searchParams }: { searchParams: Promise<{ sort?: string }> }) {
+export default async function RankingPage({ searchParams }: { searchParams: Promise<{ sort?: string }> }) {
   const { sort } = await searchParams;
   const metric = RANK_METRICS.find((m) => m.id === sort) ?? RANK_METRICS[0];
-  const { me, jobs, apps, rounds, people } = await loadBoard();
+  const [{ me, jobs, apps, rounds }, game] = await Promise.all([loadBoard(), loadGameData()]);
   const byId = new Map(jobs.map((j) => [j.id, j]));
+  const prof = new Map(game.people.map((p) => [p.id, p]));
+  const tag = (id: string, size = 24) => {
+    const p = prof.get(id);
+    return p ? <NameTag id={id} name={p.display_name} avatar={p.avatar} titleId={p.title_id} graduated={!!p.graduated_at} size={size} me={id === me.id} /> : null;
+  };
 
-  const board = people
-    .map((p) => ({
-      p,
-      s: personStats(apps.filter((a) => a.user_id === p.id), rounds.filter((r) => r.user_id === p.id), byId),
-    }))
+  const graduated = game.people.filter((p) => p.graduated_at).sort((a, b) => String(a.graduated_at).localeCompare(String(b.graduated_at)));
+  const racing = game.people.filter((p) => !p.graduated_at);
+
+  // overall ranking (people still job hunting)
+  const board = racing
+    .map((p) => ({ p, s: personStats(apps.filter((a) => a.user_id === p.id), rounds.filter((r) => r.user_id === p.id), byId) }))
     .sort((a, b) => metric.get(b.s) - metric.get(a.s) || b.s.points - a.s.points);
-
-  // rank with ties: equal value → same rank
   let lastVal = Number.NaN;
   let lastRank = 0;
   const ranked = board.map((row, i) => {
@@ -29,23 +36,61 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
     return { ...row, rank: lastRank };
   });
 
-  const ppl = [...people].sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : a.display_name.localeCompare(b.display_name)));
+  // this month's podium
+  const now = new Date();
+  const [from, to] = monthRange(now.getFullYear(), now.getMonth());
+  const month = racing
+    .map((p) => ({
+      p,
+      pts: pointsBetween(
+        game.apps.filter((a) => a.user_id === p.id),
+        game.rounds.filter((r) => r.user_id === p.id),
+        game.offers.filter((o) => o.user_id === p.id),
+        from,
+        to,
+      ),
+    }))
+    .filter((x) => x.pts > 0)
+    .sort((a, b) => b.pts - a.pts)
+    .slice(0, 3);
+  const podium = [month[1], month[0], month[2]]; // 2nd, 1st, 3rd
+  const past = monthWinners(game, 6);
+
+  // per-job matrix
+  const ppl = [...game.people].sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : a.display_name.localeCompare(b.display_name)));
   const real = apps.filter((a) => a.status !== "saved" && byId.has(a.job_id));
   const lookup = new Map(real.map((a) => [`${a.user_id}:${a.job_id}`, a]));
   const jobRows = [...new Set(real.map((a) => a.job_id))]
     .map((jid) => byId.get(jid)!)
     .sort((a, b) => a.company.localeCompare(b.company) || a.title.localeCompare(b.title));
-  const shared = jobRows.filter((j) => ppl.filter((p) => lookup.has(`${p.id}:${j.id}`)).length > 1).length;
   const maxWeek = Math.max(1, ...board.flatMap((b) => b.s.weekly.map((w) => w.count)));
 
   return (
     <>
       <div className="head">
         <div>
-          <h1>친구·랭킹</h1>
-          <div className="sub">모두의 지원 현황을 서로 볼 수 있어요. 열 이름을 누르면 그 기준으로 순위가 바뀌어요.</div>
+          <h1>랭킹</h1>
+          <div className="sub">모두의 지원 현황을 서로 볼 수 있어요. 열 이름을 누르면 기준이 바뀌어요. 성불한 사람은 순위 경쟁에서 빠져요.</div>
         </div>
       </div>
+
+      {graduated.length > 0 && (
+        <section className="nirvana">
+          <h2>성불</h2>
+          <div className="nirvana-row">
+            {graduated.map((p) => (
+              <Link key={p.id} href={`/u/${p.id}`} className="nv">
+                <PixelAvatar avatar={p.avatar} seed={p.id} size={64} halo />
+                <b>{p.display_name}</b>
+                <TitleChip titleId={p.title_id} />
+                <span className="dim" style={{ fontSize: 13 }}>
+                  {(p.graduated_job_id && game.jobMap.get(p.graduated_job_id)?.company) || "취업"} · {String(p.graduated_at).slice(0, 10)}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="tablewrap" style={{ marginBottom: 8 }}>
         <table>
@@ -67,10 +112,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
             {ranked.map(({ p, s, rank }) => (
               <tr key={p.id} className={p.id === me.id ? "me-row" : ""}>
                 <td><span className={`rank rank-${rank}`}>{rank}</span></td>
-                <td className="nowrap">
-                  <Link href={`/people/${p.id}`} className="role" style={{ display: "inline" }}>{p.display_name}</Link>
-                  {p.id === me.id && <span className="dim"> (나)</span>}
-                </td>
+                <td className="nowrap">{tag(p.id)}</td>
                 {RANK_METRICS.map((m) => (
                   <td key={m.id} className="r num" style={m.id === metric.id ? { fontWeight: 650 } : undefined}>
                     {m.get(s)}{m.pct ? "%" : ""}
@@ -86,9 +128,49 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
           </tbody>
         </table>
       </div>
-      <p className="dim" style={{ margin: "0 0 28px", fontSize: 12 }}>점수: {POINTS_RULE}</p>
+      <p className="dim" style={{ margin: "0 0 30px", fontSize: 12 }}>점수: {POINTS_RULE}</p>
 
-      <h2>공고별 <span className="dim" style={{ fontWeight: 400 }}>· 같이 지원한 곳 {shared}개</span></h2>
+      <section className="hall">
+        <h2>명예의 전당 <span className="dim" style={{ fontWeight: 400 }}>· {monthLabel(from)} 점수 기준</span></h2>
+        {month.length ? (
+          <div className="podium">
+            {podium.map((x, i) =>
+              x ? (
+                <Link key={x.p.id} href={`/u/${x.p.id}`} className={`step step-${[2, 1, 3][i]}`}>
+                  <PixelAvatar avatar={x.p.avatar} seed={x.p.id} size={[64, 84, 56][i]} />
+                  <b>{x.p.display_name}</b>
+                  <span className="num dim">{x.pts}점</span>
+                  <span className="block"><span className="place">{[2, 1, 3][i]}</span></span>
+                </Link>
+              ) : (
+                <span key={i} className={`step step-${[2, 1, 3][i]} empty`}>
+                  <span className="block"><span className="place">{[2, 1, 3][i]}</span></span>
+                </span>
+              ),
+            )}
+          </div>
+        ) : (
+          <p className="dim">이번 달엔 아직 점수가 없어요. 첫 지원으로 1등을 차지하세요.</p>
+        )}
+        {past.length > 0 && (
+          <ul className="list" style={{ marginTop: 16 }}>
+            {past.map((m) => (
+              <li key={m.start.toISOString()}>
+                <span className="dim">{monthLabel(m.start)} 1등</span>
+                <span style={{ display: "inline-flex", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  {m.winners.map((w) => (
+                    <span key={w.id} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                      {tag(w.id, 20)} <span className="num dim">{w.pts}점</span>
+                    </span>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <h2 style={{ marginTop: 30 }}>공고별</h2>
       <div className="tablewrap">
         <table className="matrix">
           <thead>

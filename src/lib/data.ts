@@ -11,10 +11,10 @@ export async function loadMe() {
   // so the server reads them with the service key, for this user only.
   const { data: profile } = await createAdmin()
     .from("profiles")
-    .select("id,display_name,cv_text,keywords")
+    .select("id,display_name,cv_text,keywords,avatar,graduated_at")
     .eq("id", user.id)
     .maybeSingle();
-  return { supabase, user, profile: profile as Profile | null };
+  return { supabase, user, profile: profile as (Profile & { avatar?: unknown; graduated_at?: string | null }) | null };
 }
 
 /** Everything the board, pipeline and compare views need, in one round of queries. */

@@ -96,6 +96,14 @@ export function personStats(apps: Application[], rounds: Round[], jobs: Map<stri
     .filter((r) => r.result === "pending" && r.date && r.date >= todayStr)
     .sort((a, b) => a.date!.localeCompare(b.date!));
 
+  // weeks in a row with at least one application, counting back from this week (or last week)
+  let streak = 0;
+  for (let i = weekly.length - 1; i >= 0; i--) {
+    if (weekly[i].count > 0) streak++;
+    else if (i === weekly.length - 1) continue;
+    else break;
+  }
+
   const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
   const points = applied + invited * 3 + interviewsDone.length * 4 + interviewsPassed * 2 + offers * 20;
 
@@ -106,7 +114,8 @@ export function personStats(apps: Application[], rounds: Round[], jobs: Map<stri
     interviewRate: pct(int1, applied),
     offerRate: pct(offers, applied),
     responseRate: pct(applied - waiting, applied),
-    testsTaken: tests.length, testRate: pct(testsPassed, tests.length),
+    testsTaken: tests.length, testsPassed, testRate: pct(testsPassed, tests.length),
+    interviewsPassed, streak,
     interviewsDone: interviewsDone.length, interviewPassRate: pct(interviewsPassed, interviewsDone.length),
     lastWeek, weekly, byRegion, byCategory, points, upcoming,
     funnel: [
