@@ -1,5 +1,5 @@
 {
-  "_help": "Companies whose public job boards are fetched daily. ats: greenhouse | lever | ashby. slug: the name in the board URL (boards.greenhouse.io/<slug>, jobs.lever.co/<slug>, jobs.ashbyhq.com/<slug>). A wrong slug just shows 'not found' in the Actions log and is skipped.",
+  "_help": "Companies whose public job boards are fetched daily. ats: greenhouse | lever | ashby | bamboohr. slug: the name in the board URL (boards.greenhouse.io/<slug>, jobs.lever.co/<slug>, jobs.ashbyhq.com/<slug>, <slug>.bamboohr.com/careers). A wrong slug just shows 'not found' in the Actions log and is skipped.",
   "filters": {
     "title_include": "engineer|developer|software|machine learning|\\bml\\b|\\bai\\b|research|scientist|data|graduate|new grad|early career|swe|sde|technolog|analyst|개발|엔지니어|연구|데이터",
     "title_exclude": "senior|sr\\.|staff|principal|lead|manager|director|head of|vp",
@@ -20,6 +20,7 @@
     { "company": "ElevenLabs", "ats": "ashby", "slug": "elevenlabs" },
     { "company": "Synthesia", "ats": "ashby", "slug": "synthesia" },
     { "company": "Notion", "ats": "ashby", "slug": "notion" },
-    { "company": "Ramp", "ats": "ashby", "slug": "ramp" }
+    { "company": "Ramp", "ats": "ashby", "slug": "ramp" },
+    { "company": "Holistic AI", "ats": "bamboohr", "slug": "holisticai" }
   ]
 }
