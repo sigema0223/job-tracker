@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdmin } from "@/lib/supabase/server";
 import { scoreJobs } from "@/lib/scoring";
+import { companyKey, dedupeJobs } from "@/lib/dedupe";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,8 @@ export const dynamic = "force-dynamic";
  *   alerts?: [{ user: "<display name>", company, title, url, region?, note? }],  // new postings at a watched company
  *   checked?: [{ user: "<display name>", company }]   // watched companies checked in this run
  * }
+ * A job whose company + title is already open under another link is dropped (counted in `duplicates`),
+ * and company names take the spelling the tracker already uses (src/lib/dedupe.ts).
  */
 export async function POST(req: Request) {
   const secret = process.env.INGEST_SECRET;
@@ -31,7 +34,7 @@ export async function POST(req: Request) {
   }
 
   const db = createAdmin();
-  const result = { upserted: 0, scored: 0, closed: 0, claudeScores: 0, summaries: 0, companies: 0, alerts: 0, checked: 0, skipped: [] as string[] };
+  const result = { upserted: 0, duplicates: 0, scored: 0, closed: 0, claudeScores: 0, summaries: 0, companies: 0, alerts: 0, checked: 0, skipped: [] as string[] };
 
   // 1. Jobs
   const clean = (body.jobs ?? [])
@@ -58,7 +61,12 @@ export async function POST(req: Request) {
 
   // de-duplicate by url within the batch
   const byUrl = new Map(clean.map((j) => [j.url, j]));
-  const rows = [...byUrl.values()];
+  // one spelling per company, and a role already open under another link is not added again (src/lib/dedupe.ts)
+  const openJobs = clean.length || body.boards?.length ? await loadOpenJobs(db) : [];
+  const { data: coNames } = await db.from("companies").select("name");
+  const { kept, dropped, nameFor } = dedupeJobs([...byUrl.values()], openJobs, (coNames ?? []).map((c) => c.name));
+  const rows = kept;
+  result.duplicates = dropped.length;
   let saved: { id: string; url: string; title: string; description: string | null; requirements: string[]; category: string }[] = [];
   for (let i = 0; i < rows.length; i += 200) {
     const { data, error } = await db
@@ -150,16 +158,14 @@ export async function POST(req: Request) {
   }
 
   // 6. Close postings that disappeared from a board
+  // (matched by company key, so rows saved under another spelling of the company close too)
   for (const b of body.boards ?? []) {
     if (!b?.source || !b?.company || !Array.isArray(b.urls)) continue;
-    const { data: open } = await db
-      .from("jobs")
-      .select("id,url")
-      .eq("source", b.source)
-      .eq("company", b.company)
-      .eq("status", "open");
+    const key = companyKey(nameFor(b.company));
     const keep = new Set(b.urls);
-    const gone = (open ?? []).filter((j) => !keep.has(j.url)).map((j) => j.id);
+    const gone = openJobs
+      .filter((j) => j.source === String(b.source).toLowerCase() && companyKey(j.company) === key && !keep.has(j.url))
+      .map((j) => j.id);
     if (gone.length) {
       await db.from("jobs").update({ status: "closed" }).in("id", gone);
       result.closed += gone.length;
@@ -231,6 +237,17 @@ type IngestBody = {
   alerts?: { user: string; company: string; title: string; url: string; region?: string; note?: string }[];
   checked?: { user: string; company: string }[];
 };
+
+/** Every open posting (id, link, source, company, title), read in pages of 1000. */
+async function loadOpenJobs(db: ReturnType<typeof createAdmin>) {
+  const out: { id: string; url: string; source: string; company: string; title: string }[] = [];
+  for (let from = 0; from < 50000; from += 1000) {
+    const { data } = await db.from("jobs").select("id,url,source,company,title").eq("status", "open").order("created_at").range(from, from + 999);
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
 
 const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
