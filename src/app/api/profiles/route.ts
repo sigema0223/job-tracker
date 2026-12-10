@@ -37,8 +37,33 @@ export async function GET(req: Request) {
   const { data: allCompanies } = await db.from("companies").select("*");
   const profiled = new Set((allCompanies ?? []).filter((c) => c.overview).map((c) => c.name));
   const trackedRows = (tracked ?? []) as { url: string; company: string; start_info?: string | null }[];
+  // AI summary queue (scripts/summarize.mjs): postings people track first, then the newest, with their text
+  const trackedUrls = new Set(trackedRows.map((j) => j.url));
+  const needSum = open.filter((j) => !j.summary?.length).map((j) => j.url);
+  const queueUrls = [...needSum.filter((u) => trackedUrls.has(u)), ...needSum.filter((u) => !trackedUrls.has(u))].slice(0, 40);
+  const { data: queueRows } = queueUrls.length
+    ? await db.from("jobs").select("url,title,company,location,description,requirements").in("url", queueUrls)
+    : { data: [] as { url: string; title: string; company: string; location: string | null; description: string | null; requirements: string[] }[] };
+  const queueByUrl = new Map((queueRows ?? []).map((j) => [j.url, j]));
+  const summaryQueue = queueUrls
+    .map((u) => queueByUrl.get(u))
+    .filter(Boolean)
+    .map((j) => ({ ...j!, description: (j!.description ?? "").slice(0, 3500) }));
+  // companies with no one-liner or no profile, each with one posting's text as context
+  const coNeeds = [...new Set([...trackedRows.map((j) => j.company), ...open.map((j) => j.company)])]
+    .filter((c) => !known.has(c) || !profiled.has(c))
+    .slice(0, 20);
+  const { data: coSamples } = coNeeds.length
+    ? await db.from("jobs").select("company,title,description").in("company", coNeeds).limit(200)
+    : { data: [] as { company: string; title: string; description: string | null }[] };
+  const companyQueue = coNeeds.map((name) => {
+    const sample = (coSamples ?? []).find((j) => j.company === name);
+    return { name, has_one_liner: known.has(name), has_profile: profiled.has(name), sample_title: sample?.title ?? "", sample_text: (sample?.description ?? "").slice(0, 1500) };
+  });
   return NextResponse.json({
     profiles: profiles ?? [],
+    summary_queue: summaryQueue,
+    company_queue: companyQueue,
     watch_companies: (watch ?? []).map((w) => ({ user: idToName.get(w.user_id) ?? "", name: w.name, careers_url: w.careers_url, region: w.region, last_checked_at: w.last_checked_at })),
     alerted_urls: (alerted ?? []).map((a) => a.url),
     known_urls: open.map((j) => j.url),

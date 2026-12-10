@@ -73,6 +73,12 @@ Google·Meta·Amazon·삼성처럼 자체 채용 사이트를 쓰는 회사는 �
 `include`/`exclude`로 직무명을 거르고, 사이트를 끄려면 `sites`에서 `false`로 바꿔요.
 사이트가 막거나 화면 구조를 바꾸면 Actions 로그에 `✗`로 나오고 그 사이트만 건너뛰어요.
 
+## 공고 요약·회사 소개 (Claude API)
+수집이 끝나면 `scripts/summarize.mjs`가 공고 본문을 Claude에 보내 3줄 요약, 태그, 요구사항, 입사 시작일과
+회사 한 줄 소개·회사 사업·기업 현황·상장 여부를 채워요(하루 공고 40개, 회사 20곳까지, 지원·관심 공고 먼저).
+켜려면 GitHub 저장소 **Settings → Secrets and variables → Actions**에 `ANTHROPIC_API_KEY`를 넣어요(console.anthropic.com에서 발급).
+없으면 이 단계는 건너뛰어요. 모델은 `CLAUDE_MODEL` 환경변수로 바꿀 수 있어요(기본 claude-haiku-5-5).
+
 ## 로컬 실행
 ```bash
 cp .env.example .env.local   # 값 채우기

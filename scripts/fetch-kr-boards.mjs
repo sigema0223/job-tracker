@@ -2,6 +2,7 @@
 // Runs in .github/workflows/collect.yml after fetch-ats.mjs, or locally:
 //   SITE_URL=https://your-site.vercel.app INGEST_SECRET=... node scripts/fetch-kr-boards.mjs
 //   DRY_RUN=1 node scripts/fetch-kr-boards.mjs     (print what would be sent)
+// New postings are opened once for their full text, requirements, location and deadline (up to max_details a run).
 // Search words come from everyone's 설정 → 키워드 (via /api/profiles), so each person's own fields get searched;
 // each person then sees postings ranked by their own fit score. config/kr-boards.json keywords are only a fallback.
 // Reads public search results only (no login), one page per keyword, slowly.
@@ -19,6 +20,8 @@ const exc = new RegExp(cfg.exclude, "i");
 const MAX_YEARS = Number(cfg.max_years ?? 2);
 const UA = "Mozilla/5.0 (compatible; personal-job-tracker/1.0; +https://github.com/sigema0223/job-tracker)";
 const MAX_KEYWORDS = Number(cfg.max_keywords ?? 15);
+let KNOWN = new Set(); // posting URLs already in the tracker (their pages are not opened again)
+const MAX_DETAILS = Number(cfg.max_details ?? 60);
 const KEYWORDS = await loadKeywords();
 console.log(`keywords (${KEYWORDS.length}): ${KEYWORDS.join(", ")}`);
 
@@ -112,6 +115,55 @@ const SITES = {
   },
 };
 
+/** Open one new posting and read its full text, requirements, location and deadline. */
+const DETAILS = {
+  async saramin(job) {
+    const id = job.url.match(/rec_idx=(\d+)/)?.[1];
+    const html = await getText(`https://www.saramin.co.kr/zf_user/jobs/relay/view-detail?rec_idx=${id}&rec_seq=0`);
+    return { text: htmlToText(html.replace(/<(style|script)[\s\S]*?<\/\1>/g, "")) };
+  },
+  async jobkorea(job) {
+    const id = job.url.match(/GI_Read\/(\d+)/)?.[1];
+    const page = await getText(job.url);
+    const ld = page.match(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/);
+    let info = {};
+    try {
+      info = ld ? JSON.parse(ld[1]) : {};
+    } catch {}
+    let body = "";
+    try {
+      body = htmlToText((await getText(`https://www.jobkorea.co.kr/Recruit/GI_Read_Comt_Ifrm?Gno=${id}`)).replace(/<(style|script)[\s\S]*?<\/\1>/g, ""));
+    } catch {}
+    const facts = [info.experienceRequirements && `경력: ${info.experienceRequirements}`, info.educationRequirements && `학력: ${info.educationRequirements}`, info.employmentType && `고용형태: ${info.employmentType}`, info.description].filter(Boolean).join("\n");
+    return {
+      text: [facts, body].filter(Boolean).join("\n\n"),
+      location: info.jobLocation?.address?.streetAddress,
+      deadline: typeof info.validThrough === "string" ? info.validThrough.slice(0, 10) : undefined,
+    };
+  },
+  async jumpit(job) {
+    const id = job.url.match(/position\/(\d+)/)?.[1];
+    const r = JSON.parse(await getText(`https://jumpit-api.saramin.co.kr/api/position/${id}`, "application/json")).result ?? {};
+    const sec = (h, v) => (v ? `[${h}]\n${String(v).replace(/\r/g, "").trim()}` : "");
+    return {
+      text: [sec("주요업무", r.responsibility), sec("자격요건", r.qualifications), sec("우대사항", r.preferredRequirements), sec("회사소개", r.serviceInfo), sec("근무조건·전형", r.recruitProcess), sec("복지", r.welfares)].filter(Boolean).join("\n\n"),
+      requirements: bullets(r.qualifications),
+      location: r.location,
+    };
+  },
+  async wanted(job) {
+    const id = job.url.match(/wd\/(\d+)/)?.[1];
+    const r = JSON.parse(await getText(`https://www.wanted.co.kr/api/v4/jobs/${id}`, "application/json")).job ?? {};
+    const d = r.detail ?? {};
+    return {
+      text: [d.intro, d.main_tasks && `[주요업무]\n${d.main_tasks}`, d.requirements && `[자격요건]\n${d.requirements}`, d.preferred_points && `[우대사항]\n${d.preferred_points}`].filter(Boolean).join("\n\n"),
+      requirements: bullets(d.requirements),
+      location: r.address?.full_location,
+      deadline: r.due_time ?? undefined,
+    };
+  },
+};
+
 const seen = new Set();
 const jobs = [];
 for (const [site, on] of Object.entries(cfg.sites)) {
@@ -149,6 +201,25 @@ for (const [site, on] of Object.entries(cfg.sites)) {
   console.log(`✓ ${site.padEnd(9)} ${String(kept).padStart(3)} kept / ${found} found`);
 }
 
+// open new postings (not already in the tracker) for their full text
+let opened = 0;
+for (const j of jobs) {
+  if (KNOWN.has(j.url) || opened >= MAX_DETAILS || !DETAILS[j.source]) continue;
+  opened++;
+  try {
+    const d = await DETAILS[j.source](j);
+    if (d.text) j.description = `${d.text.slice(0, 15000)}\n\n${j.description}`;
+    const reqs = d.requirements?.length ? d.requirements : extractRequirements(d.text ?? "");
+    if (reqs.length) j.requirements = reqs.slice(0, 12);
+    if (d.location && !j.location) j.location = d.location;
+    if (d.deadline && /^\d{4}-\d{2}-\d{2}$/.test(d.deadline) && !j.deadline) j.deadline = d.deadline;
+  } catch (e) {
+    console.log(`✗ detail ${j.url}: ${e.message}`);
+  }
+  await sleep(1000);
+}
+console.log(`opened ${opened} new postings for their full text`);
+
 console.log(`\n${jobs.length} jobs from Korean job sites`);
 if (DRY) {
   console.log(JSON.stringify(jobs.slice(0, 5), null, 2));
@@ -180,7 +251,8 @@ async function loadKeywords() {
   try {
     const res = await fetch(`${SITE_URL}/api/profiles`, { headers: { authorization: `Bearer ${SECRET}` } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const { profiles = [] } = await res.json();
+    const { profiles = [], known_urls = [] } = await res.json();
+    KNOWN = new Set(known_urls);
     const count = new Map();
     for (const p of profiles) {
       for (const k of new Set((p.keywords ?? []).map((x) => String(x).trim().toLowerCase()).filter((x) => x.length >= 2))) {
@@ -200,6 +272,43 @@ async function getText(url, accept = "text/html") {
   const res = await fetch(url, { headers: { "user-agent": UA, accept, "accept-language": "ko-KR,ko;q=0.9" } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.text();
+}
+
+function htmlToText(html) {
+  return decode(
+    html
+      .replace(/<\s*(br|\/p|\/div|\/h\d|\/li|\/tr)\s*\/?>/gi, "\n")
+      .replace(/<li[^>]*>/gi, "\n- ")
+      .replace(/<[^>]+>/g, ""),
+  )
+    .replace(/[ \t]+/g, " ")
+    .replace(/^\s*-\s*$/gm, "")
+    .replace(/\n\s*\n\s*\n+/g, "\n\n")
+    .trim();
+}
+
+/** Lines of a bullet list ("• ...", "- ...", "1. ...") as short strings. */
+function bullets(s) {
+  return String(s ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*([-•·*▪◦ㆍ]|\d+[.)])\s*/, "").trim())
+    .filter((l) => l.length > 2 && l.length < 200)
+    .slice(0, 12);
+}
+
+/** Bullets under a 자격요건 / 지원자격 / qualifications heading, until the next heading. */
+function extractRequirements(text) {
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const out = [];
+  let on = false;
+  for (const l of lines) {
+    const head = l.length < 40 && !/^[-•·*▪ㆍ]/.test(l);
+    if (head && /(자격\s*요건|지원\s*자격|필수\s*(요건|사항)|requirements|qualifications)/i.test(l)) { on = true; continue; }
+    if (head && on && /(우대|주요\s*업무|담당\s*업무|근무|복지|혜택|전형|절차|기타|preferred|benefit)/i.test(l)) break;
+    if (on) out.push(l.replace(/^[-•·*▪◦ㆍ]\s*/, ""));
+    if (out.length >= 12) break;
+  }
+  return out.filter((l) => l.length > 2 && l.length < 200);
 }
 
 function sleep(ms) {
