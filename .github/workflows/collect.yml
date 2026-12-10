@@ -25,6 +25,15 @@ jobs:
         env:
           SITE_URL: ${{ secrets.SITE_URL }}
           INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
+      - name: Feeds (SimplifyJobs, Amazon, 네이버, 카카오; Adzuna and Reed when their keys are set)
+        if: always()
+        run: node scripts/fetch-feeds.mjs
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          REED_API_KEY: ${{ secrets.REED_API_KEY }}
       - name: Summaries and company profiles with Claude (skipped if ANTHROPIC_API_KEY is not set)
         if: always()
         run: node scripts/summarize.mjs
