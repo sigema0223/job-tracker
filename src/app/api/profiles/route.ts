@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/profiles  (Authorization: Bearer INGEST_SECRET)
  * For the daily collection task: who uses the tracker, their CV and keywords,
- * and which job URLs already exist (so the task can skip them).
+ * which job URLs already exist (so the task can skip them), and each person's 관심 기업
+ * with the URLs already alerted.
  */
 export async function GET(req: Request) {
   const secret = process.env.INGEST_SECRET;
@@ -21,8 +22,15 @@ export async function GET(req: Request) {
   const staleBefore = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
   const payFresh = new Set((companies ?? []).filter((c) => c.pay_checked && c.pay_checked >= staleBefore).map((c) => c.name));
   const open = jobs ?? [];
+  // 관심 기업: which official careers pages to check for each person (table exists after migration 004)
+  const { data: watch } = await db.from("watch_companies").select("user_id,name,careers_url,region,last_checked_at");
+  const { data: ids } = await db.from("profiles").select("id,display_name");
+  const idToName = new Map((ids ?? []).map((p) => [p.id, p.display_name]));
+  const { data: alerted } = await db.from("alerts").select("url");
   return NextResponse.json({
     profiles: profiles ?? [],
+    watch_companies: (watch ?? []).map((w) => ({ user: idToName.get(w.user_id) ?? "", name: w.name, careers_url: w.careers_url, region: w.region, last_checked_at: w.last_checked_at })),
+    alerted_urls: (alerted ?? []).map((a) => a.url),
     known_urls: open.map((j) => j.url),
     // postings still missing a short summary (oldest first is fine; the task does up to 40 a day)
     needs_summary: open.filter((j) => !j.summary?.length).slice(0, 40).map((j) => j.url),

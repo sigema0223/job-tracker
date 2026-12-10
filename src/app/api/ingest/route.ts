@@ -12,7 +12,9 @@ export const dynamic = "force-dynamic";
  *   scores?: [{ url, user: "<display name>", score, reasons?, gaps? }],   // Claude's scores
  *   boards?: [{ source, company, urls: string[] }],  // full current board: other open jobs get closed
  *   summaries?: [{ url, summary: [3 short lines], tags?: string[], salary?, requirements? }],
- *   companies?: [{ name, one_liner?, industry?, size?, pay_estimate?, pay_source?, pay_url? }]
+ *   companies?: [{ name, one_liner?, industry?, size?, pay_estimate?, pay_source?, pay_url? }],
+ *   alerts?: [{ user: "<display name>", company, title, url, region?, note? }],  // new postings at a watched company
+ *   checked?: [{ user: "<display name>", company }]   // watched companies checked in this run
  * }
  */
 export async function POST(req: Request) {
@@ -28,7 +30,7 @@ export async function POST(req: Request) {
   }
 
   const db = createAdmin();
-  const result = { upserted: 0, scored: 0, closed: 0, claudeScores: 0, summaries: 0, companies: 0, skipped: [] as string[] };
+  const result = { upserted: 0, scored: 0, closed: 0, claudeScores: 0, summaries: 0, companies: 0, alerts: 0, checked: 0, skipped: [] as string[] };
 
   // 1. Jobs
   const clean = (body.jobs ?? [])
@@ -143,6 +145,34 @@ export async function POST(req: Request) {
     }
   }
 
+  // 7. Alerts for watched companies (per person; a URL already alerted is skipped)
+  if (body.alerts?.length || body.checked?.length) {
+    const people = profiles ?? (await db.from("profiles").select("id,display_name")).data ?? [];
+    const nameToId = new Map(people.map((p) => [p.display_name.toLowerCase(), p.id]));
+    const alertRows = (body.alerts ?? [])
+      .filter((a) => typeof a?.url === "string" && /^https:\/\//.test(a.url) && a.company && a.title)
+      .map((a) => ({
+        user_id: nameToId.get(String(a.user ?? "").toLowerCase()),
+        company: String(a.company).trim().slice(0, 80),
+        title: String(a.title).trim().slice(0, 200),
+        url: a.url.trim(),
+        region: ["UK", "KR", "Other"].includes(a.region ?? "") ? a.region : "Other",
+        note: String(a.note ?? "").slice(0, 500),
+      }))
+      .filter((a) => a.user_id);
+    if (alertRows.length) {
+      const { data } = await db.from("alerts").upsert(alertRows, { onConflict: "user_id,url", ignoreDuplicates: true }).select("id");
+      result.alerts = data?.length ?? 0;
+    }
+    const now = new Date().toISOString();
+    for (const c of body.checked ?? []) {
+      const uid = nameToId.get(String(c?.user ?? "").toLowerCase());
+      if (!uid || !c?.company) continue;
+      const { error } = await db.from("watch_companies").update({ last_checked_at: now }).eq("user_id", uid).eq("name", c.company);
+      if (!error) result.checked++;
+    }
+  }
+
   return NextResponse.json(result);
 }
 
@@ -172,6 +202,8 @@ type IngestBody = {
     pay_source?: string;
     pay_url?: string;
   }[];
+  alerts?: { user: string; company: string; title: string; url: string; region?: string; note?: string }[];
+  checked?: { user: string; company: string }[];
 };
 
 const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
