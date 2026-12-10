@@ -45,6 +45,16 @@ export class Px {
     for (const [x, y] of list) this.set(x, y, c);
   }
 
+  /** Little sprite from rows of characters; a character missing from `pal` (e.g. ".") is transparent. */
+  art(x0: number, y0: number, rows: string[], pal: Record<string, string>) {
+    rows.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) {
+        const c = pal[row[i]];
+        if (c) this.set(x0 + i, y0 + j, c);
+      }
+    });
+  }
+
   /** Replace only pixels that already hold colour `from` inside a box (for shading). */
   recolor(x0: number, y0: number, x1: number, y1: number, from: string, to: string) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (this.get(x, y) === from) this.set(x, y, to);

@@ -19,6 +19,8 @@ export const BACKGROUNDS: Record<string, [string, string]> = {
   lemon: ["#fbf1c4", "#f3e39f"],
   night: ["#2d3557", "#232a47"],
   gingham: ["#f6e7ea", "#eed3d9"],
+  blossom: ["#fce8ee", "#f7d6e0"],
+  clouds: ["#cfe6fa", "#bcdaf3"],
 };
 
 export type AvatarConfig = {
@@ -90,6 +92,22 @@ export function drawAvatar(cfg: AvatarConfig, opts: { halo?: boolean } = {}) {
   p.rect(0, 20, 31, 31, b2);
   if (cfg.bg === "night") p.pts([[3, 4], [27, 3], [6, 12], [24, 9], [29, 14], [2, 17]], "#f4e9b0");
   if (cfg.bg === "gingham") for (let y = 0; y < 32; y += 4) for (let x = 0; x < 32; x += 4) p.rect(x, y, x + 1, y + 1, "#f0c9d1");
+  if (cfg.bg === "blossom")
+    for (const [x, y] of [[2, 3], [26, 2], [5, 10], [28, 9], [1, 16], [25, 17], [4, 23], [27, 24]] as [number, number][]) {
+      p.pts([[x, y], [x + 1, y], [x, y + 1]], "#f2a7bd");
+      p.set(x + 1, y + 1, "#fff4f7");
+    }
+  if (cfg.bg === "clouds") {
+    const cloud = (x: number, y: number) => {
+      p.hline(x + 1, x + 3, y, "#ffffff");
+      p.hline(x, x + 5, y + 1, "#ffffff");
+      p.hline(x, x + 5, y + 2, "#eef6fd");
+    };
+    cloud(1, 4);
+    cloud(25, 9);
+    cloud(-2, 14);
+    cloud(27, 19);
+  }
 
   // long hair falls behind the shoulders
   if (style === "long") p.rect(7, 10, 24, 28, hairS);
@@ -105,6 +123,7 @@ export function drawAvatar(cfg: AvatarConfig, opts: { halo?: boolean } = {}) {
     p.rect(13, 22, 18, 25, oc);
     for (let x = 13; x <= 18; x += 2) p.rect(x, 22, x, 25, ocS);
   }
+  if (cfg.outfit === "knit_scarf") drawScarf(p);
 
   // head
   const spans: Record<number, number> = { 8: 3, 9: 5, 10: 6, 11: 7, 12: 7, 13: 7, 14: 7, 15: 7, 16: 7, 17: 7, 18: 7, 19: 7, 20: 6, 21: 5, 22: 3 };
@@ -314,6 +333,52 @@ function drawOutfit(p: Px, id: string, c: string, s: string) {
       body(c);
       edges(s);
       break;
+    case "pajamas": {
+      body(c);
+      edges(s);
+      const l = shade(c, 0.45);
+      p.pts([[12, 24], [13, 25], [19, 24], [18, 25]], l);
+      for (let y = 27; y <= 31; y += 2) for (let x = 8 + (y % 4 === 1 ? 1 : 0); x <= 23; x += 4) p.set(x, y, l);
+      p.pts([[15, 27], [15, 29], [15, 31]], WHITE);
+      break;
+    }
+    case "knit_scarf":
+      body(c);
+      edges(s);
+      for (let x = 7; x <= 24; x += 2) p.set(x, 30, shade(c, 0.25));
+      break;
+    case "cardigan": {
+      body(c);
+      edges(s);
+      const inner = "#f6f1e7";
+      p.hline(13, 18, 24, inner);
+      p.hline(13, 18, 25, inner);
+      p.rect(14, 26, 17, 31, inner);
+      p.rect(13, 25, 13, 31, s);
+      p.rect(18, 25, 18, 31, s);
+      p.pts([[12, 27], [12, 29], [12, 31]], shade(c, 0.5));
+      p.rect(8, 29, 10, 30, s);
+      p.rect(21, 29, 23, 30, s);
+      break;
+    }
+    case "sailor": {
+      const w = "#f6f5f1";
+      body(w);
+      edges("#dedcd6");
+      p.hline(9, 13, 25, c);
+      p.hline(18, 22, 25, c);
+      p.hline(7, 14, 26, c);
+      p.hline(17, 24, 26, c);
+      p.rect(6, 27, 14, 27, c);
+      p.rect(17, 27, 25, 27, c);
+      p.hline(13, 18, 24, c);
+      p.pts([[14, 25], [17, 25]], c);
+      p.hline(8, 13, 26, w);
+      p.hline(18, 23, 26, w);
+      p.pts([[14, 28], [17, 28], [15, 28], [16, 28], [14, 29], [17, 29], [15, 30], [16, 30]], "#e8606e");
+      p.pts([[15, 29], [16, 29]], "#c94a58");
+      break;
+    }
     default: // tee
       body(c);
       edges(s);
@@ -321,9 +386,70 @@ function drawOutfit(p: Px, id: string, c: string, s: string) {
   }
 }
 
+function drawScarf(p: Px) {
+  const r = "#e0675c";
+  const rs = "#c2514a";
+  const cream = "#f6e9cf";
+  p.hline(13, 18, 22, r);
+  p.hline(12, 19, 23, r);
+  p.hline(12, 19, 24, rs);
+  for (let x = 13; x <= 18; x += 2) p.set(x, 23, cream);
+  p.rect(16, 25, 18, 29, r);
+  p.hline(16, 18, 27, cream);
+  p.pts([[16, 30], [18, 30]], cream);
+  p.rect(18, 25, 18, 29, rs);
+}
+
 function drawAcc(p: Px, id: string, hair: string) {
   const frame = "#3b3340";
   switch (id) {
+    case "beret": {
+      const c = "#c25b52";
+      const d = shade(c, -0.22);
+      p.art(6, 3, [
+        "......l.......",
+        "....cccccc....",
+        "..cccccccccc..",
+        ".cccccccccccccc",
+        "cccccccccccccc",
+        ".dddddddddddd",
+      ], { c, d, l: d });
+      p.pts([[10, 5], [11, 5], [9, 6]], shade(c, 0.2));
+      break;
+    }
+    case "clover_pin": {
+      const g = "#5faa5f";
+      const l = "#8fd08a";
+      p.art(20, 6, ["lg.lg", "gg.gg", "..d..", "lg.lg", "gg.gg"], { g, l, d: "#3f7f45" });
+      p.set(25, 11, "#3f7f45");
+      break;
+    }
+    case "ribbon": {
+      const c = "#f28bb0";
+      const d = "#d9668f";
+      const l = "#fbc3d6";
+      p.art(15, 3, ["cc.....cc", "clcc.ccdc", "cccckcccc", "ccdc.cddc", "cc.....cc"], { c, d, l, k: d });
+      break;
+    }
+    case "sprout": {
+      const g = "#6cc06a";
+      const d = "#4b9a52";
+      p.art(13, 0, ["gg...gg", "ggg.ggg", ".gdsdg.", "...s...", "...s..."], { g, d, s: d });
+      break;
+    }
+    case "earmuffs": {
+      const band = "#e58fa8";
+      const fur = "#f7c3d2";
+      const lt = "#fde4ec";
+      p.hline(11, 20, 3, band);
+      p.pts([[9, 4], [10, 4], [21, 4], [22, 4], [8, 5], [23, 5], [7, 6], [24, 6], [7, 7], [24, 7], [7, 8], [24, 8], [7, 9], [24, 9], [7, 10], [24, 10]], band);
+      for (const cx of [6.5, 24.5]) {
+        p.ellipse(cx, 15, 2.6, 3.3, fur);
+        p.pts([[Math.floor(cx) - 1, 13], [Math.floor(cx), 13], [Math.floor(cx) - 1, 14]], lt);
+      }
+      for (const [x, y] of [[4, 13], [9, 17], [22, 13], [27, 17]] as [number, number][]) p.set(x, y, lt);
+      break;
+    }
     case "glasses":
       for (const x0 of [10, 17]) {
         p.hline(x0, x0 + 4, 13, frame);
