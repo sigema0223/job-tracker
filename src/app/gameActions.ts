@@ -21,7 +21,7 @@ const done = (id: string) => {
   revalidatePath(`/u/${id}`);
   revalidatePath("/shop");
   revalidatePath("/compare");
-  revalidatePath("/feed");
+  revalidatePath("/compare");
 };
 
 /* ---------- avatar ---------- */
@@ -135,7 +135,7 @@ export async function setShareRejections(on: boolean) {
   const { user } = await requireUser();
   await createAdmin().from("profiles").update({ share_rejections: on }).eq("id", user.id);
   revalidatePath("/settings");
-  revalidatePath("/feed");
+  revalidatePath("/compare");
 }
 
 /* ---------- reactions ---------- */
@@ -152,7 +152,7 @@ export async function toggleReaction(activityId: number, kind: "like" | "sad" | 
     .maybeSingle();
   if (data) await supabase.from("reactions").delete().eq("activity_id", activityId).eq("user_id", user.id).eq("kind", kind);
   else await supabase.from("reactions").insert({ activity_id: activityId, user_id: user.id, kind });
-  revalidatePath("/feed");
+  revalidatePath("/compare");
 }
 
 /* ---------- 탈퇴 ---------- */

@@ -17,18 +17,43 @@ export async function loadMe() {
   return { supabase, user, profile: profile as (Profile & { avatar?: unknown; graduated_at?: string | null }) | null };
 }
 
-/** Everything the board, pipeline and compare views need, in one round of queries. */
-export async function loadBoard() {
+const JOB_COLS = "id,url,source,company,title,location,region,category,deadline,posted_at,status,created_at,tags,salary";
+// columns from migration 006; left out until it has been run
+const VISA_COLS = ",sponsorship,eligibility";
+let visaCols: boolean | undefined;
+
+/**
+ * Everything the board, pipeline and compare views need, in one round of queries.
+ * scope "board": open postings plus ones closed in the last 30 days, without the long text columns (the 공고 page).
+ * scope "tracked": only postings someone has marked, with their summaries (ranking, 내 현황, 지원 목록, 관심), which is much lighter.
+ */
+export async function loadBoard(scope: "board" | "tracked" = "tracked") {
   const me = await loadMe();
   if (!me) throw new Error("Not signed in");
   const { supabase, user } = me;
+  if (visaCols === undefined) visaCols = !(await supabase.from("jobs").select("sponsorship,eligibility").limit(1)).error;
+  const cols = JOB_COLS + (visaCols ? VISA_COLS : "");
+  const since = new Date(Date.now() - 30 * 86400000).toISOString();
 
-  const [jobs, scores, apps, rounds, people, companies] = await Promise.all([
-    fetchAll<Job>((from, to) =>
-      supabase.from("jobs").select("id,url,source,company,title,location,region,category,deadline,posted_at,status,created_at,requirements,summary,tags,salary").order("created_at", { ascending: false }).range(from, to),
-    ),
+  const apps = await fetchAll<Application>((from, to) => supabase.from("applications").select("*").range(from, to));
+  const trackedIds = [...new Set(apps.map((a) => a.job_id))];
+  const loadJobs = async () => {
+    if (scope === "board") {
+      return fetchAll<Job>((from, to) =>
+        supabase.from("jobs").select(cols).or(`status.eq.open,updated_at.gte.${since}`).order("created_at", { ascending: false }).range(from, to) as unknown as Page<Job>,
+      );
+    }
+    const out: Job[] = [];
+    for (let i = 0; i < trackedIds.length; i += 300) {
+      const { data } = await supabase.from("jobs").select(cols + ",summary").in("id", trackedIds.slice(i, i + 300));
+      out.push(...((data ?? []) as unknown as Job[]));
+    }
+    return out.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  };
+
+  const [jobs, scores, rounds, people, companies] = await Promise.all([
+    loadJobs(),
     fetchAll<Score>((from, to) => supabase.from("job_scores").select("job_id,user_id,score,reasons,gaps,scored_by").eq("user_id", user.id).range(from, to)),
-    fetchAll<Application>((from, to) => supabase.from("applications").select("*").range(from, to)),
     fetchAll<Round>((from, to) => supabase.from("application_rounds").select("*").order("seq").range(from, to)),
     supabase.from("profiles").select("id,display_name"),
     fetchAll<Company>((from, to) => supabase.from("companies").select("name,one_liner,industry,size,pay_estimate,pay_source").range(from, to)),
