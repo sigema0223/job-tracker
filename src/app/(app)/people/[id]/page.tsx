@@ -5,9 +5,11 @@ import { daysUntil, statusLabel } from "@/lib/constants";
 import { personStats, POINTS_RULE } from "@/lib/stats";
 import { REGION_LABEL } from "@/components/bits";
 import { createClient } from "@/lib/supabase/server";
+import MonthCalendar, { type CalItem } from "@/components/MonthCalendar";
 
-export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PersonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ m?: string }> }) {
   const { id } = await params;
+  const { m } = await searchParams;
   const { me, jobs, apps, rounds, people } = await loadBoard();
   const person = people.find((p) => p.id === id);
   if (!person) notFound();
@@ -32,6 +34,20 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
     .limit(12);
 
   const maxWeek = Math.max(1, ...s.weekly.map((w) => w.count));
+
+  // my calendar: deadlines of postings I marked and the dates on my rounds (only on my own page)
+  const now = new Date();
+  const month = /^d{4}-d{2}$/.test(m ?? "") ? m! : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const cal: CalItem[] = [];
+  if (isMe) {
+    for (const a of apps.filter((x) => x.user_id === id && !["rejected", "withdrawn", "offer"].includes(x.status))) {
+      const j = jobMap.get(a.job_id);
+      if (j?.deadline) cal.push({ date: j.deadline, kind: "deadline", label: `${j.company} 마감`, href: `/jobs/${j.id}`, done: a.status !== "saved" });
+    }
+    for (const r of rounds.filter((x) => x.user_id === id && x.date)) {
+      cal.push({ date: r.date!, kind: "round", label: `${jobMap.get(r.job_id)?.company ?? "?"} ${r.name}`, href: `/jobs/${r.job_id}`, done: r.result !== "pending" });
+    }
+  }
   const rejectedEntries = Object.entries(s.rejectedAt).filter(([, n]) => n > 0);
   const rejMax = Math.max(1, ...rejectedEntries.map(([, n]) => n));
 
@@ -99,6 +115,12 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             <dt>면접</dt><dd>{s.interviewsDone}번 봤고 통과율 {s.interviewPassRate}%</dd>
           </dl>
         </div>
+
+        {isMe && (
+          <div className="card wide" id="cal">
+            <MonthCalendar month={month} items={cal} href={(mm) => `/people/${id}?m=${mm}#cal`} />
+          </div>
+        )}
 
         <div className="card wide">
           <h2>주간 지원 <span className="dim" style={{ fontWeight: 400 }}>· 최근 12주</span></h2>
