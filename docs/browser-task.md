@@ -1,11 +1,12 @@
 # 브라우저 자동 수집 (Claude 데스크탑 앱 예약 작업)
 
-LinkedIn은 로그인된 브라우저가 있어야 읽을 수 있어서, Claude 데스크탑 앱의 **예약 작업**이 본인 Chrome(Claude in Chrome)으로 돌아요.
-같은 작업이 잡코리아·사람인·원티드·잡플래닛·점핏·리멤버의 공개 검색 결과도 함께 읽어요(로그인 없이).
+LinkedIn은 서버(GitHub Actions)에서 바로 막혀서, Claude 데스크탑 앱의 **예약 작업**이 앱의 내장 브라우저로 하루 한 번 읽어요.
+같은 작업이 잡코리아·사람인·원티드·잡플래닛·점핏·리멤버의 공개 검색 결과도 함께 읽어요.
 
-- 예약 시간에 컴퓨터, Claude 데스크탑 앱, Chrome이 켜져 있어야 해요. 꺼져 있던 날은 건너뛰어요.
-- LinkedIn·Indeed는 본인 계정이라도 자동 접근이 약관에 어긋나서 계정이 제한될 수 있어요.
-  그래서 하루 한 번, 검색 결과 첫 페이지만 사람처럼 천천히 읽게 해뒀어요.
+- 내장 브라우저는 내 Chrome과 로그인이 분리돼 있어요. 구직 사이트에는 로그인하지 않고 공개 공고만 읽어서 내 계정은 쓰이지 않아요.
+- 내장 브라우저로 이 사이트에 한 번 로그인해 두세요. 수집한 공고를 사이트로 보낼 때 그 로그인 탭을 써요.
+- 예약 시간에 컴퓨터와 Claude 데스크탑 앱이 켜져 있어야 해요. 꺼져 있던 날은 건너뛰어요.
+- 하루 한 번, 검색 결과 첫 페이지만 천천히 읽어요. 로그인 요구나 캡차가 뜨는 사이트는 건너뛰어요.
 
 ## 설정
 
@@ -18,7 +19,9 @@ LinkedIn은 로그인된 브라우저가 있어야 읽을 수 있어서, Claude 
 
 ```
 You are collecting new job postings into my job tracker at {{SITE_URL}}.
-Use Claude in Chrome (my real, signed-in Chrome). Open a new tab for each site; never touch my other tabs.
+Use the Claude desktop app's built-in browser (not my real Chrome). Open a new tab for each site; never touch my other tabs.
+Never log in to any job site: read public pages only. If LinkedIn shows a login wall, use its public guest pages
+(https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=<q>&location=<loc>&f_TPR=r86400&start=0).
 Read pages only: never click Apply, Easy Apply, Save, Follow, Connect or message anyone, never submit forms.
 Go slowly: one page at a time, wait a few seconds between pages, first page of results only.
 
