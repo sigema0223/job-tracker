@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
 import { setStatus } from "@/app/actions";
 import { CATEGORIES, STATUSES, sourceLabel, type Status } from "@/lib/constants";
 import { Deadline, Fit, REGION_LABEL, StatusText } from "./bits";
@@ -29,6 +29,7 @@ export type Row = {
 };
 
 type Sort = "fit" | "new" | "deadline";
+type View = "company" | "job";
 const KEY = "jt.filters.v1";
 const PER_PAGE = 15;
 
@@ -40,6 +41,8 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
   const [sort, setSort] = useState<Sort>("fit");
   const [showClosed, setShowClosed] = useState(false);
   const [page, setPage] = useState(1);
+  const [view, setView] = useState<View>("company");
+  const [open, setOpen] = useState<Set<string>>(new Set());
 
   // remember filters on this device
   useEffect(() => {
@@ -49,13 +52,14 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
       if (s.cat) setCat(s.cat);
       if (s.sort) setSort(s.sort);
       if (s.track) setTrack(s.track);
+      if (s.view) setView(s.view);
     } catch {}
   }, []);
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ region, cat, sort, track }));
+      localStorage.setItem(KEY, JSON.stringify({ region, cat, sort, track, view }));
     } catch {}
-  }, [region, cat, sort, track]);
+  }, [region, cat, sort, track, view]);
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -78,11 +82,28 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
     return out;
   }, [rows, region, cat, track, q, sort, showClosed]);
 
+  // 회사별: one group per company, in the order its best posting appears in the sorted list
+  const groups = useMemo(() => {
+    const by = new Map<string, Row[]>();
+    for (const r of list) by.set(r.company, [...(by.get(r.company) ?? []), r]);
+    return [...by].map(([company, roles]) => ({ company, roles }));
+  }, [list]);
+
   // back to page 1 whenever the filters change
-  useEffect(() => setPage(1), [region, cat, track, q, sort, showClosed]);
-  const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+  useEffect(() => setPage(1), [region, cat, track, q, sort, showClosed, view]);
+  const total = view === "company" ? groups.length : list.length;
+  const pages = Math.max(1, Math.ceil(total / PER_PAGE));
   const cur = Math.min(page, pages);
   const shown = list.slice((cur - 1) * PER_PAGE, cur * PER_PAGE);
+  const shownGroups = groups.slice((cur - 1) * PER_PAGE, cur * PER_PAGE);
+  const searching = q.trim() !== "";
+  const toggle = (company: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(company)) next.delete(company);
+      else next.add(company);
+      return next;
+    });
   const go = (p: number) => {
     setPage(p);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -91,6 +112,10 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
   return (
     <>
       <div className="bar">
+        <div className="seg" role="group" aria-label="보기">
+          <button aria-pressed={view === "company"} onClick={() => setView("company")}>회사별</button>
+          <button aria-pressed={view === "job"} onClick={() => setView("job")}>공고별</button>
+        </div>
         <div className="seg" role="group" aria-label="지역">
           {(["all", "UK", "KR"] as const).map((r) => (
             <button key={r} aria-pressed={region === r} onClick={() => setRegion(r)}>
@@ -118,7 +143,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
         <label className="dim" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
           <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> 마감 포함
         </label>
-        <span className="dim" style={{ marginLeft: "auto" }}>{list.length}개</span>
+        <span className="dim" style={{ marginLeft: "auto" }}>{view === "company" ? `${groups.length}곳 · ` : ""}{list.length}개</span>
       </div>
 
       <div className="tablewrap">
@@ -136,43 +161,48 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
             </tr>
           </thead>
           <tbody>
-            {shown.map((r) => (
-              <tr key={r.id} className={r.closed ? "closed" : ""}>
-                <td className="hcell"><HeartButton jobId={r.id} status={r.myStatus} /></td>
-                <td title={r.reasons}><Fit score={r.score} /></td>
-                <td>
-                  <Link href={`/jobs/${r.id}`} className="role">{r.title}</Link>
-                  <span className="co">
-                    <b style={{ fontWeight: 550 }}>{r.company}</b>
-                    {r.oneLiner ? ` · ${r.oneLiner}` : ` · ${r.category}`}
-                  </span>
-                  {(r.tags.length > 0 || r.pay) && (
-                    <span className="tags">
-                      {r.pay && <span className="chip pay" title={r.pay.startsWith("예상") ? "공고가 아니라 levels.fyi·크레딧잡 등에서 찾은 추정치" : "공고에 적힌 연봉"}>{r.pay}</span>}
-                      {r.tags.slice(0, 3).map((t) => <span key={t} className="chip">{t}</span>)}
-                    </span>
-                  )}
-                </td>
-                <td className="hide-m">
-                  <span className="tag">{REGION_LABEL[r.region] ?? r.region}</span>{" "}
-                  <span className="dim">{r.location}</span>
-                </td>
-                <td><Deadline date={r.deadline} /></td>
-                <td className="hide-m dim">{sourceLabel(r.source)}</td>
-                <td><StatusSelect jobId={r.id} value={r.myStatus} /></td>
-                <td className="hide-m">
-                  {r.others.length ? (
-                    r.others.map((o) => (
-                      <div key={o.name} className="nowrap">
-                        <span className="dim">{o.name}</span> <StatusText status={o.status} label={o.label} />
-                      </div>
-                    ))
-                  ) : (
-                    <span className="dim">—</span>
-                  )}
-                </td>
-              </tr>
-            ))}
+            {view === "job"
+              ? shown.map((r) => <JobRow key={r.id} r={r} />)
+              : shownGroups.map((g) => {
+                  const isOpen = searching || open.has(g.company);
+                  const scores = g.roles.map((r) => r.score).filter((n): n is number => n != null);
+                  const best = scores.length ? Math.max(...scores) : undefined;
+                  const strong = g.roles.filter((r) => (r.score ?? 0) >= 75).length;
+                  const friends = new Set(g.roles.flatMap((r) => r.others.map((o) => o.name))).size;
+                  const mine = g.roles.filter((r) => r.myStatus).length;
+                  return (
+                    <Fragment key={g.company}>
+                      <tr className={isOpen ? "corow open" : "corow"} onClick={() => toggle(g.company)}>
+                        <td className="hcell">
+                          <button
+                            type="button"
+                            className="xbtn"
+                            aria-expanded={isOpen}
+                            aria-label={`${g.company} 공고 ${isOpen ? "접기" : "펼치기"}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggle(g.company);
+                            }}
+                          >
+                            {isOpen ? "▴" : "▾"}
+                          </button>
+                        </td>
+                        <td title="이 회사에서 나한테 제일 잘 맞는 공고"><Fit score={best} /></td>
+                        <td colSpan={6}>
+                          <span className="role">{g.company}</span>
+                          <span className="co">
+                            공고 {g.roles.length}개
+                            {strong > 0 && ` · 75+ ${strong}개`}
+                            {mine > 0 && ` · 내가 표시 ${mine}개`}
+                            {friends > 0 && ` · 친구 ${friends}명`}
+                            {g.roles[0].oneLiner && ` · ${g.roles[0].oneLiner}`}
+                          </span>
+                        </td>
+                      </tr>
+                      {isOpen && g.roles.map((r) => <JobRow key={r.id} r={r} inGroup />)}
+                    </Fragment>
+                  );
+                })}
             {!list.length && (
               <tr>
                 <td colSpan={8} style={{ padding: 40, textAlign: "center" }} className="dim">
@@ -185,6 +215,52 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
       </div>
       {pages > 1 && <Pager page={cur} pages={pages} onGo={go} />}
     </>
+  );
+}
+
+function JobRow({ r, inGroup = false }: { r: Row; inGroup?: boolean }) {
+  return (
+    <tr className={[r.closed ? "closed" : "", inGroup ? "inco" : ""].join(" ").trim() || undefined}>
+      <td className="hcell"><HeartButton jobId={r.id} status={r.myStatus} /></td>
+      <td title={r.reasons}><Fit score={r.score} /></td>
+      <td>
+        <Link href={`/jobs/${r.id}`} className="role">{r.title}</Link>
+        <span className="co">
+          {inGroup ? (
+            r.category
+          ) : (
+            <>
+              <b style={{ fontWeight: 550 }}>{r.company}</b>
+              {r.oneLiner ? ` · ${r.oneLiner}` : ` · ${r.category}`}
+            </>
+          )}
+        </span>
+        {(r.tags.length > 0 || r.pay) && (
+          <span className="tags">
+            {r.pay && <span className="chip pay" title={r.pay.startsWith("예상") ? "공고가 아니라 levels.fyi·크레딧잡 등에서 찾은 추정치" : "공고에 적힌 연봉"}>{r.pay}</span>}
+            {r.tags.slice(0, 3).map((t) => <span key={t} className="chip">{t}</span>)}
+          </span>
+        )}
+      </td>
+      <td className="hide-m">
+        <span className="tag">{REGION_LABEL[r.region] ?? r.region}</span>{" "}
+        <span className="dim">{r.location}</span>
+      </td>
+      <td><Deadline date={r.deadline} /></td>
+      <td className="hide-m dim">{sourceLabel(r.source)}</td>
+      <td><StatusSelect jobId={r.id} value={r.myStatus} /></td>
+      <td className="hide-m">
+        {r.others.length ? (
+          r.others.map((o) => (
+            <div key={o.name} className="nowrap">
+              <span className="dim">{o.name}</span> <StatusText status={o.status} label={o.label} />
+            </div>
+          ))
+        ) : (
+          <span className="dim">—</span>
+        )}
+      </td>
+    </tr>
   );
 }
 
