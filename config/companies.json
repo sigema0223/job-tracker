@@ -1,5 +1,5 @@
 {
-  "_help": "Companies whose public job boards are fetched daily. ats: greenhouse | lever | ashby. slug: the name in the board URL (boards.greenhouse.io/<slug>, jobs.lever.co/<slug>, jobs.ashbyhq.com/<slug>). A wrong slug just shows 'not found' in the Actions log and is skipped.",
+  "_help": "Companies whose public job boards are fetched daily. ats: greenhouse | lever | ashby | bamboohr. slug: the name in the board URL (boards.greenhouse.io/<slug>, jobs.lever.co/<slug>, jobs.ashbyhq.com/<slug>, <slug>.bamboohr.com/careers). A wrong slug just shows 'not found' in the Actions log and is skipped.",
   "filters": {
     "title_include": "engineer|developer|software|machine learning|\\bml\\b|\\bai\\b|research|scientist|data|graduate|new grad|early career|swe|sde|technolog|analyst|개발|엔지니어|연구|데이터",
     "title_exclude": "senior|sr\\.|staff|principal|lead|manager|director|head of|vp",
@@ -20,6 +20,29 @@
     { "company": "ElevenLabs", "ats": "ashby", "slug": "elevenlabs" },
     { "company": "Synthesia", "ats": "ashby", "slug": "synthesia" },
     { "company": "Notion", "ats": "ashby", "slug": "notion" },
-    { "company": "Ramp", "ats": "ashby", "slug": "ramp" }
+    { "company": "Ramp", "ats": "ashby", "slug": "ramp" },
+    { "company": "Holistic AI", "ats": "bamboohr", "slug": "holisticai" },
+    { "company": "Jump Trading", "ats": "greenhouse", "slug": "jumptrading" },
+    { "company": "The Trade Desk", "ats": "greenhouse", "slug": "thetradedesk" },
+    { "company": "DV Trading", "ats": "greenhouse", "slug": "dvtrading" },
+    { "company": "Coinbase", "ats": "greenhouse", "slug": "coinbase" },
+    { "company": "Quadrature", "ats": "greenhouse", "slug": "quadraturecapital" },
+    { "company": "Moloco", "ats": "greenhouse", "slug": "moloco" },
+    { "company": "UiPath", "ats": "ashby", "slug": "uipath" },
+    { "company": "Tripadvisor (Viator)", "ats": "greenhouse", "slug": "tripadvisor" },
+    { "company": "Optiver", "ats": "greenhouse", "slug": "optiverus" },
+    { "company": "IMC Trading", "ats": "greenhouse", "slug": "imc" },
+    { "company": "Man Group", "ats": "greenhouse", "slug": "mangroup" },
+    { "company": "DRW", "ats": "greenhouse", "slug": "drweng" },
+    { "company": "Xantium", "ats": "greenhouse", "slug": "xantium" },
+    { "company": "Point72", "ats": "greenhouse", "slug": "point72" },
+    { "company": "Goodnotes", "ats": "greenhouse", "slug": "goodnotes" },
+    { "company": "Helsing", "ats": "greenhouse", "slug": "helsing" },
+    { "company": "OneStream", "ats": "greenhouse", "slug": "onestream" },
+    { "company": "Samsara", "ats": "greenhouse", "slug": "samsara" },
+    { "company": "Hudson River Trading", "ats": "greenhouse", "slug": "wehrtyou" },
+    { "company": "Trainline", "ats": "ashby", "slug": "trainline" },
+    { "company": "Ripple", "ats": "greenhouse", "slug": "ripple" },
+    { "company": "Squarepoint", "ats": "greenhouse", "slug": "squarepointcapital" }
   ]
 }

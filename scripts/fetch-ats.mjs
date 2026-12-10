@@ -1,4 +1,4 @@
-// Daily collector for public ATS job boards (Greenhouse, Lever, Ashby).
+// Daily collector for public ATS job boards (Greenhouse, Lever, Ashby, BambooHR).
 // Run by .github/workflows/collect.yml, or locally:
 //   SITE_URL=https://your-site.vercel.app INGEST_SECRET=... node scripts/fetch-ats.mjs
 //   DRY_RUN=1 node scripts/fetch-ats.mjs     (print what would be sent)
@@ -50,6 +50,26 @@ const FETCHERS = {
         text: j.descriptionPlain ?? htmlToText(j.descriptionHtml ?? ""),
         posted_at: (j.publishedAt ?? "").slice(0, 10),
       }));
+  },
+  // the list has no description, so only postings that pass the filters are opened for their text
+  async bamboohr(slug) {
+    const r = await get(`https://${slug}.bamboohr.com/careers/list`);
+    const out = [];
+    for (const j of r.result ?? []) {
+      const l = j.location ?? {}, a = j.atsLocation ?? {};
+      const location = [l.city, l.state, a.city, a.state, a.country, j.isRemote ? "Remote" : ""].filter(Boolean).join(", ") || j.jobOpeningName;
+      const row = { url: `https://${slug}.bamboohr.com/careers/${j.id}`, title: j.jobOpeningName ?? "", location, text: "", posted_at: "" };
+      if (inc.test(row.title) && !exc.test(row.title) && loc.test(row.location)) {
+        const d = (await get(`https://${slug}.bamboohr.com/careers/${j.id}/detail`).catch(() => null))?.result?.jobOpening;
+        if (d) {
+          row.text = htmlToText(d.description ?? "");
+          row.posted_at = (d.datePosted ?? "").slice(0, 10);
+          if (d.location?.addressCountry) row.location = [row.location, d.location.addressCountry].join(", ");
+        }
+      }
+      out.push(row);
+    }
+    return out;
   },
 };
 
