@@ -1,6 +1,7 @@
 import { loadBoard } from "@/lib/data";
 import { stageLabel, stageOf } from "@/lib/constants";
 import { companyDomain } from "@/lib/logo";
+import { isBigKr } from "@/lib/tier";
 import JobsBoard, { type Row } from "@/components/JobsBoard";
 
 export default async function JobsPage() {
@@ -41,6 +42,7 @@ export default async function JobsPage() {
       sponsorship: j.sponsorship ?? null,
       eligibility: j.eligibility ?? "",
       domain: domains.get(j.company) ?? "",
+      big: j.region === "KR" && isBigKr(j.company, companies.get(j.company)?.size),
     };
   });
 

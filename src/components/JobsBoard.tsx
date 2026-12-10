@@ -37,6 +37,8 @@ export type Row = {
   eligibility: string;
   /** company website for the logo ("" → letter tile) */
   domain: string;
+  /** Korean company that is 중견 or bigger (src/lib/tier.ts); always false for other regions */
+  big: boolean;
 };
 
 type Visa = "all" | "yes" | "notno";
@@ -54,6 +56,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
   const [sort, setSort] = useState<Sort>("fit");
   const [showClosed, setShowClosed] = useState(false);
   const [visa, setVisa] = useState<Visa>("all");
+  const [bigOnly, setBigOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [view, setView] = useState<View>("company");
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -68,13 +71,14 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
       if (s.track) setTrack(s.track);
       if (s.view) setView(s.view);
       if (s.visa) setVisa(s.visa);
+      if (s.bigOnly) setBigOnly(true);
     } catch {}
   }, []);
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ region, cat, sort, track, view, visa }));
+      localStorage.setItem(KEY, JSON.stringify({ region, cat, sort, track, view, visa, bigOnly }));
     } catch {}
-  }, [region, cat, sort, track, view, visa]);
+  }, [region, cat, sort, track, view, visa, bigOnly]);
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -86,6 +90,8 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
       if (track === "tracked" && !r.myStatus) return false;
       if (visa === "yes" && r.sponsorship !== "yes") return false;
       if (visa === "notno" && r.sponsorship === "no") return false;
+      // 한국: 중견 이상만 — UK postings all stay
+      if (bigOnly && r.region === "KR" && !r.big) return false;
       if (needle && !`${r.title} ${r.company} ${r.location ?? ""} ${r.tags.join(" ")} ${r.oneLiner}`.toLowerCase().includes(needle)) return false;
       return true;
     });
@@ -97,7 +103,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
       return da.localeCompare(db);
     });
     return out;
-  }, [rows, region, cat, track, q, sort, showClosed, visa]);
+  }, [rows, region, cat, track, q, sort, showClosed, visa, bigOnly]);
 
   // 회사별: one group per company, in the order its best posting appears in the sorted list
   const groups = useMemo(() => {
@@ -107,7 +113,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
   }, [list]);
 
   // back to page 1 whenever the filters change
-  useEffect(() => setPage(1), [region, cat, track, q, sort, showClosed, view, visa]);
+  useEffect(() => setPage(1), [region, cat, track, q, sort, showClosed, view, visa, bigOnly]);
   const total = view === "company" ? groups.length : list.length;
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
   const cur = Math.min(page, pages);
@@ -162,14 +168,20 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
           <option value="deadline">마감 임박순</option>
         </select>
         <input id="f-q" className="search" placeholder="회사, 직무, 지역, 태그 검색" value={q} onChange={(e) => setQ(e.target.value)} />
-        <label className="dim" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+        <label className="dim check">
           <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> 마감 포함
         </label>
-        <span className="dim" style={{ marginLeft: "auto" }}>{view === "company" ? `${groups.length}곳 · ` : ""}{list.length}개</span>
+        <label
+          className="dim check"
+          title="사람인 기업형태가 대기업·1000대기업·중견기업·코스피·공기업인 한국 회사와 잘 알려진 곳만 보여요. 영국 공고는 그대로 다 보여요."
+        >
+          <input type="checkbox" checked={bigOnly} disabled={region === "UK"} onChange={(e) => setBigOnly(e.target.checked)} /> 한국: 중견 이상만
+        </label>
+        <span className="dim bar-count">{view === "company" ? `${groups.length}곳 · ` : ""}{list.length}개</span>
       </div>
 
       <div className="tablewrap">
-        <table className={view === "company" ? "cotable" : undefined}>
+        <table className={view === "company" ? "cotable" : "jtable"}>
           <thead>
             {view === "job" ? (
               <tr>
@@ -219,13 +231,16 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
                         </td>
                         <td title="이 회사에서 나한테 제일 잘 맞는 공고"><Fit score={best} /></td>
                         <td colSpan={2}>
-                          <span className="role co-name"><CompanyLogo name={g.company} domain={g.roles[0].domain} />{g.company}</span>
-                          <span className="co">
-                            공고 {g.roles.length}개
-                            {strong > 0 && ` · 75+ ${strong}개`}
-                            {mine > 0 && ` · 내가 표시 ${mine}개`}
-                            {g.roles[0].oneLiner && ` · ${g.roles[0].oneLiner}`}
-                          </span>
+                          <div className="co-line">
+                            <CompanyLogo name={g.company} domain={g.roles[0].domain} size={28} />
+                            <span className="co-title">{g.company}</span>
+                            <span className="co-meta">
+                              <span className="cchip">공고 {g.roles.length}개</span>
+                              {strong > 0 && <span className="cchip hi">75+ {strong}개</span>}
+                              {mine > 0 && <span className="cchip mine">내가 표시 {mine}개</span>}
+                            </span>
+                            {g.roles[0].oneLiner && <span className="co-one">{g.roles[0].oneLiner}</span>}
+                          </div>
                         </td>
                       </tr>
                       <tr className="coroles-row">
@@ -282,11 +297,11 @@ function JobRow({ r }: { r: Row }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-    <tr className={[r.closed ? "closed" : "", mineClass(r.myStatus), open ? "xrow open" : ""].join(" ").trim() || undefined}>
+    <tr className={["jrow", r.closed ? "closed" : "", mineClass(r.myStatus), open ? "xrow open" : ""].join(" ").trim()}>
       <td className="xcell"><DropButton open={open} onToggle={() => setOpen(!open)} label={r.title} /></td>
       <td className="hcell"><HeartButton jobId={r.id} status={r.myStatus} /></td>
-      <td title={r.reasons}><Fit score={r.score} /></td>
-      <td>
+      <td className="c-fit" title={r.reasons}><Fit score={r.score} /></td>
+      <td className="c-main">
         <Link href={`/jobs/${r.id}`} className="role">{r.title}</Link>
         <span className="co">
           <span className="co-name"><CompanyLogo name={r.company} domain={r.domain} size={16} /><b style={{ fontWeight: 550 }}>{r.company}</b></span>
@@ -295,9 +310,9 @@ function JobRow({ r }: { r: Row }) {
         <Chips r={r} />
       </td>
       <td className="hide-m nowrap" title={r.location ?? ""}>{placeLabel(r.location, r.region)}</td>
-      <td><Deadline date={r.deadline} /></td>
+      <td className="c-dead"><Deadline date={r.deadline} /></td>
       <td className="hide-m dim">{sourceLabel(r.source)}</td>
-      <td><StageSelect jobId={r.id} value={r.stage} text={r.stageText} /></td>
+      <td className="c-stage"><StageSelect jobId={r.id} value={r.stage} text={r.stageText} /></td>
     </tr>
     {open && (
       <tr className="xdetail">
