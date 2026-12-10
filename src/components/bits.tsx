@@ -16,9 +16,10 @@ export function StatusText({ status, label }: { status: string | null | undefine
   return <span className={`st st-${status}`}>{label ?? statusLabel(status)}</span>;
 }
 
+/** D-n, or 롤링 when the posting has no deadline (rolling basis). */
 export function Deadline({ date }: { date: string | null }) {
   const d = daysUntil(date);
-  if (d == null) return <span className="dim">—</span>;
+  if (d == null) return <span className="dim nowrap" title="마감일이 없어요 (상시·롤링)">롤링</span>;
   if (d < 0) return <span className="dim nowrap">마감</span>;
   const label = d === 0 ? "오늘 마감" : `D-${d}`;
   return (

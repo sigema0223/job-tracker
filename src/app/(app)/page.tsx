@@ -1,21 +1,17 @@
 import { loadBoard } from "@/lib/data";
-import { stageLabel } from "@/lib/constants";
+import { stageLabel, stageOf } from "@/lib/constants";
 import JobsBoard, { type Row } from "@/components/JobsBoard";
 
 export default async function JobsPage() {
-  const { me, jobs, myScores, apps, rounds, people, companies } = await loadBoard();
-  const names = new Map(people.map((p) => [p.id, p.display_name]));
+  const { me, jobs, myScores, apps, rounds, companies } = await loadBoard();
+  // my rounds per posting (already in seq order), for the stage picker
+  const myRoundsByJob = new Map<string, typeof rounds>();
+  for (const r of rounds) if (r.user_id === me.id) myRoundsByJob.set(r.job_id, [...(myRoundsByJob.get(r.job_id) ?? []), r]);
 
   const rows: Row[] = jobs.map((j) => {
     const s = myScores.get(j.id);
     const mine = apps.find((a) => a.job_id === j.id && a.user_id === me.id);
-    const others = apps
-      .filter((a) => a.job_id === j.id && a.user_id !== me.id && a.status !== "saved")
-      .map((a) => ({
-        name: names.get(a.user_id) ?? "?",
-        status: a.status,
-        label: stageLabel(a.status, rounds.filter((r) => r.user_id === a.user_id && r.job_id === j.id)),
-      }));
+    const myRounds = myRoundsByJob.get(j.id) ?? [];
     return {
       id: j.id,
       url: j.url,
@@ -34,7 +30,8 @@ export default async function JobsPage() {
       score: s?.score,
       reasons: s?.reasons ?? "",
       myStatus: mine?.status ?? "",
-      others,
+      stage: stageOf(mine?.status, myRounds),
+      stageText: mine ? stageLabel(mine.status, myRounds) : "",
     };
   });
 

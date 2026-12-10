@@ -9,7 +9,8 @@ export function HeartButton({ jobId, status }: { jobId: string; status: Status |
   const [on, setOn] = useState(status === "saved");
   const [pending, start] = useTransition();
   useEffect(() => setOn(status === "saved"), [status]);
-  if (status && status !== "saved") return <span className="heart done" title="지원 목록에 있어요">✓</span>;
+  // applied and later: the row is tinted instead (see .mine in globals.css)
+  if (status && status !== "saved") return null;
   return (
     <button
       type="button"

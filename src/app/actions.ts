@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createAdmin, createClient, requireUser } from "@/lib/supabase/server";
-import { STATUSES, today, type RoundKind, type RoundResult, type Status } from "@/lib/constants";
+import { AUTO_ROUNDS, STAGES, STATUSES, today, type RoundKind, type RoundResult, type Stage, type Status } from "@/lib/constants";
 import { scoreJobs } from "@/lib/scoring";
 import { logActivity } from "@/lib/activity";
 
@@ -383,4 +383,102 @@ async function syncStatusFromRounds(db: Db, userId: string, jobId: string) {
   else if ((rounds ?? []).length) next = "in_progress";
   else if (current === "in_progress" || current === "rejected") next = "applied";
   if (next !== current || !app) await writeApplication(db, userId, jobId, next);
+}
+
+/**
+ * One pick on the stage list (board, 지원 목록): 지원함 / 서류 통과 / n차 면접 / 최종 면접 / 오퍼 / 불합격 / 철회.
+ * Interview stages fill the rounds behind them (earlier ones passed, the picked one pending), so
+ * 불합격 afterwards records where it happened ("2차 면접 탈락"). Picking an earlier stage removes only the
+ * rounds this list wrote (AUTO_ROUNDS); rounds typed on the posting page stay.
+ */
+export async function setStage(jobId: string, stage: Stage | "") {
+  const { supabase, user } = await requireUser();
+  if (stage !== "" && !STAGES.some((s) => s.id === stage)) return;
+  if (stage === "" || stage === "saved" || stage === "offer" || stage === "withdrawn") {
+    if (stage === "") await supabase.from("applications").delete().eq("user_id", user.id).eq("job_id", jobId);
+    else await writeApplication(supabase, user.id, jobId, stage);
+    revalidatePath("/", "layout");
+    return;
+  }
+
+  const { data } = await supabase
+    .from("application_rounds")
+    .select("id,seq,kind,name,result")
+    .eq("user_id", user.id)
+    .eq("job_id", jobId)
+    .order("seq");
+  let rounds = data ?? [];
+  const now = new Date().toISOString();
+  const setResult = (id: string, result: RoundResult) =>
+    supabase.from("application_rounds").update({ result, result_at: result === "pending" ? null : now }).eq("id", id).eq("user_id", user.id);
+  const removeAuto = async (keep: (r: (typeof rounds)[number]) => boolean) => {
+    const gone = rounds.filter((r) => AUTO_ROUNDS.includes(r.name) && !keep(r));
+    if (gone.length) await supabase.from("application_rounds").delete().in("id", gone.map((r) => r.id)).eq("user_id", user.id);
+    rounds = rounds.filter((r) => !gone.includes(r));
+  };
+  let seq = rounds.at(-1)?.seq ?? 0;
+  const add = async (name: string, kind: RoundKind, result: RoundResult) => {
+    await supabase.from("application_rounds").insert({
+      user_id: user.id, job_id: jobId, seq: ++seq, kind, name, result, result_at: result === "pending" ? null : now,
+    });
+  };
+
+  if (stage === "rejected") {
+    // the step in progress failed; with nothing in progress it is 서류 탈락 or "<last step> 후 탈락"
+    const pending = rounds.filter((r) => r.result === "pending").at(-1);
+    if (pending) await setResult(pending.id, "failed");
+    await writeApplication(supabase, user.id, jobId, "rejected");
+    revalidatePath("/", "layout");
+    return;
+  }
+
+  // any failed round is undone first: picking a stage means still in it
+  for (const r of rounds.filter((x) => x.result === "failed")) await setResult(r.id, "pending");
+
+  if (stage === "applied") {
+    await removeAuto(() => false);
+    await syncStatusFromRounds(supabase, user.id, jobId);
+    if (!rounds.length) await writeApplication(supabase, user.id, jobId, "applied");
+    revalidatePath("/", "layout");
+    return;
+  }
+
+  const target = stage === "doc" ? 0 : stage === "iv1" ? 1 : stage === "iv2" ? 2 : stage === "iv3" ? 3 : -1; // -1 = 최종
+  // drop auto interview rounds past the target (and 최종 unless it is the target)
+  let n = 0;
+  await removeAuto((r) => {
+    if (r.kind !== "interview") return true;
+    if (r.name === "최종 면접") return target === -1;
+    return target === -1 || ++n <= target;
+  });
+  const ivs = rounds.filter((r) => r.kind === "interview" && r.name !== "최종 면접");
+  const wasEmpty = rounds.length === 0;
+  // everything before the picked step is passed
+  const passBefore = async (keepPendingId?: string) => {
+    for (const r of rounds) if (r.id !== keepPendingId && r.result !== "passed") await setResult(r.id, "passed");
+  };
+  if (target === 0) {
+    await passBefore();
+    if (!rounds.length) await add("서류 통과", "other", "passed");
+  } else if (target > 0) {
+    const missing = target - ivs.length;
+    if (missing > 0) {
+      await passBefore();
+      for (let i = ivs.length + 1; i <= target; i++) await add(`${i}차 면접`, "interview", i === target ? "pending" : "passed");
+    } else {
+      const cur = ivs[target - 1];
+      await passBefore(cur.id);
+      await setResult(cur.id, "pending");
+      for (const r of rounds.filter((x) => x.seq > cur.seq)) await setResult(r.id, "pending");
+    }
+    await logActivity(user.id, jobId, wasEmpty ? "invited" : "interview", `${target}차 면접`);
+  } else {
+    const fin = rounds.find((r) => r.name === "최종 면접");
+    await passBefore(fin?.id);
+    if (fin) await setResult(fin.id, "pending");
+    else await add("최종 면접", "interview", "pending");
+    await logActivity(user.id, jobId, wasEmpty ? "invited" : "interview", "최종 면접");
+  }
+  await syncStatusFromRounds(supabase, user.id, jobId);
+  revalidatePath("/", "layout");
 }
