@@ -247,3 +247,6 @@ h1 { font-size: 28px; line-height: 1.15; }
 .note-st { position: absolute; right: 8px; bottom: 6px; font-size: 11px; }
 .interest-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; flex-wrap: wrap; }
 .interest-actions { display: flex; gap: 6px; }
+.seg .segl { color: var(--ink-2); padding: 5px 10px; border-radius: 6px; text-decoration: none; }
+.seg .segl[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg .segl[aria-pressed="true"] .dim { color: inherit; opacity: .7; }

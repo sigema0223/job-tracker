@@ -4,12 +4,19 @@ import { daysUntil } from "@/lib/constants";
 import { Deadline, Fit, REGION_LABEL } from "@/components/bits";
 import { InterestActions, InterestForm, NoteBox } from "@/components/Interest";
 
-export default async function InterestPage() {
+type Region = "all" | "UK" | "KR";
+
+export default async function InterestPage({ searchParams }: { searchParams: Promise<{ region?: string }> }) {
+  const sp = await searchParams;
+  const region: Region = sp.region === "UK" || sp.region === "KR" ? sp.region : "all";
   const { me, jobs, myScores, apps, companies } = await loadBoard();
   const byId = new Map(jobs.map((j) => [j.id, j]));
-  const list = apps
+  const all = apps
     .filter((a) => a.user_id === me.id && a.status === "saved" && byId.has(a.job_id))
-    .map((a) => ({ a, j: byId.get(a.job_id)! }))
+    .map((a) => ({ a, j: byId.get(a.job_id)! }));
+  const count = { all: all.length, UK: all.filter(({ j }) => j.region === "UK").length, KR: all.filter(({ j }) => j.region === "KR").length };
+  const list = all
+    .filter(({ j }) => region === "all" || j.region === region)
     // open first, then nearest deadline, then no deadline
     .sort((x, y) => {
       const cx = x.j.status === "closed" || (daysUntil(x.j.deadline) ?? 0) < 0 ? 1 : 0;
@@ -40,6 +47,16 @@ export default async function InterestPage() {
       </div>
 
       <InterestForm />
+
+      <div className="bar">
+        <div className="seg" role="group" aria-label="지역">
+          {(["all", "UK", "KR"] as const).map((r) => (
+            <Link key={r} href={r === "all" ? "/interest" : `/interest?region=${r}`} aria-pressed={region === r} className="segl">
+              {r === "all" ? "전체" : REGION_LABEL[r]} <span className="dim">{count[r]}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
 
       {list.length ? (
         <div className="interest-grid">
@@ -80,7 +97,7 @@ export default async function InterestPage() {
         </div>
       ) : (
         <div className="card dim" style={{ textAlign: "center", padding: 40, marginTop: 14 }}>
-          아직 관심 공고가 없어요. <Link href="/" className="link">공고 목록</Link>에서 ♡를 눌러보세요.
+          {all.length ? "이 지역에는 관심 공고가 없어요." : <>아직 관심 공고가 없어요. <Link href="/" className="link">공고 목록</Link>에서 ♡를 눌러보세요.</>}
         </div>
       )}
     </>
