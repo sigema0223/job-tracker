@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadMe } from "@/lib/data";
-import { stageLabel, type Application, type Company, type Job, type Round, type Score } from "@/lib/constants";
+import { sourceLabel, stageLabel, type Application, type Company, type Job, type Round, type Score } from "@/lib/constants";
 import { Deadline, REGION_LABEL, StatusText } from "@/components/bits";
 import ApplicationForm from "@/components/ApplicationForm";
 import RoundsEditor from "@/components/RoundsEditor";
@@ -142,7 +142,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             <dl className="kv">
               <dt>마감</dt><dd><Deadline date={j.deadline} /> <span className="dim">{j.deadline ?? ""}</span></dd>
               <dt>지역</dt><dd>{REGION_LABEL[j.region]}</dd>
-              <dt>출처</dt><dd>{j.source}</dd>
+              <dt>출처</dt><dd>{sourceLabel(j.source)}</dd>
               <dt>등록</dt><dd className="num">{j.created_at.slice(0, 10)}</dd>
             </dl>
           </div>

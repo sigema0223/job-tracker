@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { setStatus } from "@/app/actions";
-import { CATEGORIES, STATUSES, type Status } from "@/lib/constants";
+import { CATEGORIES, STATUSES, sourceLabel, type Status } from "@/lib/constants";
 import { Deadline, Fit, REGION_LABEL, StatusText } from "./bits";
 import { HeartButton } from "./Interest";
 
@@ -158,7 +158,7 @@ export default function JobsBoard({ rows }: { rows: Row[] }) {
                   <span className="dim">{r.location}</span>
                 </td>
                 <td><Deadline date={r.deadline} /></td>
-                <td className="hide-m dim">{r.source}</td>
+                <td className="hide-m dim">{sourceLabel(r.source)}</td>
                 <td><StatusSelect jobId={r.id} value={r.myStatus} /></td>
                 <td className="hide-m">
                   {r.others.length ? (

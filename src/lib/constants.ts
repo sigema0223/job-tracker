@@ -97,6 +97,25 @@ export const SOURCES = [
   "manual",
 ] as const;
 
+/** How each source is shown on screen (stored values stay lowercase ids). */
+export const SOURCE_LABEL: Record<string, string> = {
+  greenhouse: "회사 채용페이지 (Greenhouse)",
+  lever: "회사 채용페이지 (Lever)",
+  ashby: "회사 채용페이지 (Ashby)",
+  linkedin: "LinkedIn",
+  indeed: "Indeed",
+  saramin: "사람인",
+  jobkorea: "잡코리아",
+  wanted: "원티드",
+  jobplanet: "잡플래닛",
+  jumpit: "점핏",
+  remember: "리멤버",
+  linkareer: "링커리어",
+  company: "회사 홈페이지",
+  manual: "직접 추가",
+};
+export const sourceLabel = (s: string | null | undefined) => (s ? SOURCE_LABEL[s] ?? s : "—");
+
 export type Job = {
   id: string;
   url: string;

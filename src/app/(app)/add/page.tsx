@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { addJob, type FormState } from "@/app/actions";
-import { CATEGORIES, SOURCES, STATUSES } from "@/lib/constants";
+import { CATEGORIES, SOURCES, STATUSES, sourceLabel } from "@/lib/constants";
 
 export default function AddPage() {
   const [state, action, pending] = useActionState<FormState, FormData>(addJob, undefined);
@@ -45,7 +45,7 @@ export default function AddPage() {
           <label className="f">
             출처
             <select id="add-source" name="source" defaultValue="manual">
-              {SOURCES.map((s) => <option key={s}>{s}</option>)}
+              {SOURCES.map((s) => <option key={s} value={s}>{sourceLabel(s)}</option>)}
             </select>
           </label>
           <label className="f">
