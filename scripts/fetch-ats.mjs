@@ -1,4 +1,4 @@
-// Daily collector for public ATS job boards (Greenhouse, Lever, Ashby, BambooHR, Workday).
+// Daily collector for public ATS job boards (Greenhouse, Lever, Ashby, BambooHR, SmartRecruiters, Workable; Workday off, see below).
 // Run by .github/workflows/collect.yml, or locally:
 //   SITE_URL=https://your-site.vercel.app INGEST_SECRET=... node scripts/fetch-ats.mjs
 //   DRY_RUN=1 node scripts/fetch-ats.mjs     (print what would be sent)
@@ -25,10 +25,12 @@ const WD_MAX_DETAILS = 60;
 const WD_PAUSE_MS = 250;
 const WD_BUDGET_MS = 6 * 60 * 1000; // all Workday boards together; the rest wait for tomorrow
 let wdDeadline = 0;
-// Workday boards are split into WD_GROUPS and one group runs each day (WD_ALL=1 runs them all);
+// Workday answers 429 to every request from GitHub Actions servers, so it is off by default (WD_ON=1 turns it on,
+// e.g. a manual run from a home PC). Those companies come through fetch-feeds.mjs (SimplifyJobs, Adzuna, Reed) instead.
+// When on, boards are split into WD_GROUPS and one group runs each day (WD_ALL=1 runs them all);
 // boards not run today keep their postings open
 const WD_GROUPS = 3;
-const wdBoards = cfg.companies.filter((c) => c.ats === "workday");
+const wdBoards = process.env.WD_ON || process.env.WD_ALL ? cfg.companies.filter((c) => c.ats === "workday") : [];
 const wdGroup = Math.floor(Date.now() / 86400000) % WD_GROUPS;
 const wdToday = new Set(process.env.WD_ALL ? wdBoards : wdBoards.filter((_, i) => i % WD_GROUPS === wdGroup));
 const WD_COUNTRY = /^(united kingdom|uk|great britain|england|korea|south korea|korea, republic of|republic of korea)$/i;
@@ -86,6 +88,44 @@ const FETCHERS = {
       out.push(row);
     }
     return out;
+  },
+  // slug: the company id in jobs.smartrecruiters.com/<slug>; the list has no text, so postings that pass the filters are opened
+  async smartrecruiters(slug) {
+    const out = [];
+    for (let offset = 0, total = 1; offset < total && offset < 1000; offset += 100) {
+      const r = await get(`https://api.smartrecruiters.com/v1/companies/${slug}/postings?limit=100&offset=${offset}`);
+      total = r.totalFound ?? 0;
+      for (const j of r.content ?? []) {
+        const l = j.location ?? {};
+        const row = {
+          url: `https://jobs.smartrecruiters.com/${slug}/${j.id}`,
+          title: j.name ?? "",
+          location: [l.fullLocation || [l.city, l.region, l.country === "gb" ? "United Kingdom" : l.country].filter(Boolean).join(", "), l.remote ? "Remote" : ""].filter(Boolean).join(" / "),
+          text: "",
+          posted_at: (j.releasedDate ?? "").slice(0, 10),
+        };
+        if (inc.test(row.title) && !exc.test(row.title) && loc.test(row.location)) {
+          const d = await get(`https://api.smartrecruiters.com/v1/companies/${slug}/postings/${j.id}`).catch(() => null);
+          const s = d?.jobAd?.sections ?? {};
+          row.text = htmlToText([s.jobDescription, s.qualifications, s.additionalInformation].map((x) => (x?.title ? `<h3>${x.title}</h3>` : "") + (x?.text ?? "")).join("\n"));
+          if (d?.postingUrl?.startsWith("https://")) row.url = d.postingUrl;
+        }
+        out.push(row);
+      }
+      if (!r.content?.length) break;
+    }
+    return out;
+  },
+  // slug: the account in apply.workable.com/<slug>
+  async workable(slug) {
+    const r = await get(`https://apply.workable.com/api/v1/widget/accounts/${slug}?details=true`);
+    return (r.jobs ?? []).map((j) => ({
+      url: j.url ?? j.shortlink,
+      title: j.title ?? "",
+      location: [...(j.locations ?? []).filter((l) => !l.hidden).map((l) => [l.city, l.region, l.country].filter(Boolean).join(", ")), j.telecommuting ? "Remote" : ""].filter(Boolean).join(" / ") || [j.city, j.country].filter(Boolean).join(", "),
+      text: htmlToText(unescapeHtml(j.description ?? "")),
+      posted_at: (j.published_on ?? "").slice(0, 10),
+    }));
   },
   // slug: "<tenant>.wd<N>/<site>", e.g. "nvidia.wd5/NVIDIAExternalCareerSite" (from <tenant>.wd<N>.myworkdayjobs.com/<site>).
   // Boards hold thousands of jobs, so the UK/Korea location facet is applied first (falling back to search words),
@@ -168,6 +208,10 @@ for (const c of cfg.companies) {
   }
 }
 const closeable = boards.filter((b) => !noClose.has(boardKey({ ats: b.source, company: b.company })));
+// Workday off: its old postings are closed (nobody checks them any more); the feeds bring those roles back with live links
+if (!wdBoards.length) {
+  for (const c of cfg.companies) if (c.ats === "workday") closeable.push({ source: "workday", company: c.company, urls: [] });
+}
 
 console.log(`\n${jobs.length} jobs from ${boards.length} boards`);
 if (DRY) {
