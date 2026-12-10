@@ -1,0 +1,20 @@
+{
+  "_help": "Korean job sites searched daily by scripts/fetch-kr-boards.mjs (GitHub Actions). Search words are everyone's 설정 → 키워드 (most shared first, up to max_keywords); `keywords` here is only used when the site's profiles cannot be read. sites: turn a site off with false. A result is kept when the search word or a clearly technical word is in its title/tags, nothing in exclude matches the title, and it is open to 신입 or up to max_years of experience. 원티드 is off: its search API answers 403 to server requests (GitHub Actions), so it only works from a browser.",
+  "max_keywords": 15,
+  "keywords": [
+    "소프트웨어 엔지니어",
+    "머신러닝",
+    "데이터",
+    "백엔드",
+    "프론트엔드"
+  ],
+  "sites": {
+    "saramin": true,
+    "jobkorea": true,
+    "wanted": false,
+    "jumpit": true
+  },
+  "max_years": 2,
+  "include": "AI|인공지능|머신러닝|딥러닝|\\bML\\b|비전|vision|영상|이미지|3D|SLAM|로봇|데이터|소프트웨어|\\bSW\\b|S/W|개발|엔지니어|연구|engineer|developer|research|scientist|perception",
+  "exclude": "영업|마케터|마케팅|판매|조리|주방|디자이너|회계|경리|상담|물류|생산직|운전|간호|강사|사무|헤드헌터|교육생|아카데미|부트캠프|국비|훈련생|presales|\\bAE\\b|시니어|senior|팀장|리드|lead|책임|수석|경력자|경력\\s*([3-9]|1\\d)\\s*년"
+}

@@ -76,11 +76,12 @@ Go slowly: one page at a time, wait a few seconds between pages, first page of r
    - tags: up to 5 from this list only, when the posting clearly says so:
        신입 가능, 졸업예정자 가능, 경력 1-2년, 비자 스폰서, 비자 스폰서 없음, 원격, 하이브리드, 출근, 영어 필수, 한국어 필수, 정규직, 계약직
    - salary: only if the posting states it (e.g. "£45k–55k", "연 5,000만원"), else omit.
+   - start_info: 입사 시작일 as the posting states it (e.g. "2027년 6월 14일 (8주 인턴)"), or "공고에 명시 없음".
    For each name in `companies_missing` (and any new company), write one_liner (Korean, under 50 characters, what the company does),
    industry (e.g. AI, 핀테크, 이커머스, 반도체, 투자은행) and size (스타트업 / 중견 / 대기업·빅테크).
    Send them in the tracker tab (batches of 20):
      fetch('/api/ingest', {method:'POST', headers:{'content-type':'application/json', authorization:'Bearer {{INGEST_SECRET}}'},
-       body: JSON.stringify({ summaries:[{url,summary,tags,salary}], companies:[{name,one_liner,industry,size}] })}).then(r=>r.json())
+       body: JSON.stringify({ summaries:[{url,summary,tags,salary,start_info}], companies:[{name,one_liner,industry,size}] })}).then(r=>r.json())
 
 7. Estimated new-grad pay for each name in `companies_need_pay` (at most 15 per run). Use web search and read the pages;
    this is an estimate for a graduate / entry-level (0-2 years) software or ML engineer, not a posted salary.
@@ -92,6 +93,14 @@ Go slowly: one page at a time, wait a few seconds between pages, first page of r
    - If sources disagree, give the range. If nothing reliable, skip the company (do not guess).
    Send: companies:[{name, pay_estimate, pay_source:"levels.fyi, Reddit" (short list of what you used), pay_url:<one https link>}]
 
-8. Close the tabs you opened. Finish with a short Korean summary: how many new postings per site, the top 5 by my score
+8. Company profiles for 지원 목록 (needs migration 005). For each name in `companies_need_profile` (at most 15 per run),
+   if the person keeps their own company sheet, read it first (read only); otherwise research (official site, DART 전자공시,
+   THE VC, 잡플래닛, 크레딧잡, Crunchbase, Companies House, news). Write in Korean:
+   business (under 120 characters), overview (2-4 sentences: size, funding or revenue, what matters for a new grad, caveats;
+   mark guesses with "(추정)"), listing (e.g. 코스피 상장, 비상장 스타트업 (시리즈 B), Canon 자회사), hq, profile_sources.
+   Send companies:[{name,business,overview,listing,hq,profile_sources}].
+   For each URL in `needs_start_info` (at most 30), send summaries:[{url,start_info}].
+
+9. Close the tabs you opened. Finish with a short Korean summary: how many new postings per site, the top 5 by my score
    (company · title · score), and any site that blocked you or asked for a login/captcha (do not try to get around it).
 ```

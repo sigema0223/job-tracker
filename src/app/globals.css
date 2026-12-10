@@ -342,3 +342,15 @@ h1 { font-size: 28px; line-height: 1.15; }
 .alert { display: flex; flex-direction: column; gap: 8px; }
 .alert.unread { border-color: var(--accent); }
 .alert .co.link { display: block; }
+
+/* 지원 목록 detail rows */
+.xcell { width: 30px; padding-right: 0 !important; }
+.xbtn { border: 1px solid var(--line-2); background: var(--bg); color: var(--ink-2); width: 24px; height: 24px; border-radius: 6px; cursor: pointer; line-height: 1; }
+.xbtn:hover { background: var(--hover); color: var(--ink); }
+.xrow.open td { border-bottom-color: transparent; }
+.xdetail > td { background: var(--panel); padding: 14px 16px 18px !important; }
+.jdetail { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px 28px; }
+.jdetail h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.jdetail .kv { grid-template-columns: 84px minmax(0, 1fr); font-size: 13px; line-height: 1.55; }
+.jdetail .summary { margin: 0; padding-left: 16px; }
+.jdetail .small, .small { font-size: 12px; margin: 8px 0 0; }

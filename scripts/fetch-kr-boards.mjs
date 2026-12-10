@@ -1,0 +1,240 @@
+// Daily collector for Korean job sites (사람인, 잡코리아, 점핏; 원티드 is wired but off, see config).
+// Runs in .github/workflows/collect.yml after fetch-ats.mjs, or locally:
+//   SITE_URL=https://your-site.vercel.app INGEST_SECRET=... node scripts/fetch-kr-boards.mjs
+//   DRY_RUN=1 node scripts/fetch-kr-boards.mjs     (print what would be sent)
+// Search words come from everyone's 설정 → 키워드 (via /api/profiles), so each person's own fields get searched;
+// each person then sees postings ranked by their own fit score. config/kr-boards.json keywords are only a fallback.
+// Reads public search results only (no login), one page per keyword, slowly.
+// A site that blocks or changes its layout is skipped with a log line; the others still run.
+
+import { readFile } from "node:fs/promises";
+
+const SITE_URL = (process.env.SITE_URL ?? "").replace(/\/$/, "");
+const SECRET = process.env.INGEST_SECRET ?? "";
+const DRY = !!process.env.DRY_RUN;
+
+const cfg = JSON.parse(await readFile(new URL("../config/kr-boards.json", import.meta.url), "utf8"));
+const inc = new RegExp(cfg.include, "i");
+const exc = new RegExp(cfg.exclude, "i");
+const MAX_YEARS = Number(cfg.max_years ?? 2);
+const UA = "Mozilla/5.0 (compatible; personal-job-tracker/1.0; +https://github.com/sigema0223/job-tracker)";
+const MAX_KEYWORDS = Number(cfg.max_keywords ?? 15);
+const KEYWORDS = await loadKeywords();
+console.log(`keywords (${KEYWORDS.length}): ${KEYWORDS.join(", ")}`);
+
+const SITES = {
+  /** 사람인: server-rendered search page, 신입 filter (exp_cd=1), newest first. */
+  async saramin(kw) {
+    const url = `https://www.saramin.co.kr/zf_user/search/recruit?searchword=${encodeURIComponent(kw)}&exp_cd=1&recruitSort=reg_dt&recruitPageCount=40`;
+    const html = await getText(url);
+    const out = [];
+    for (const block of html.split('<div class="item_recruit"').slice(1)) {
+      const id = block.match(/^\s*value="(\d+)"/)?.[1];
+      const title = attr(block.match(/class="job_tit"[\s\S]*?<a[^>]*title="([^"]+)"/)?.[1]);
+      const company = text(block.match(/class="corp_name"[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/)?.[1]);
+      if (!id || !title || !company) continue;
+      const cond = [...(block.match(/class="job_condition"[\s\S]*?<\/div>/)?.[0] ?? "").matchAll(/<span[^>]*>([\s\S]*?)<\/span>/g)].map((m) => text(m[1]));
+      const sector = text(block.match(/class="job_sector"[^>]*>([\s\S]*?)<\/div>/)?.[1]).replace(/(등록일|수정일)\s*[\d/]+/, "").trim();
+      const date = text(block.match(/class="job_date"[\s\S]*?class="date"[^>]*>([\s\S]*?)<\/span>/)?.[1]);
+      out.push({
+        url: `https://www.saramin.co.kr/zf_user/jobs/view?rec_idx=${id}`,
+        title,
+        company: cleanCompany(company),
+        location: cond[0] ?? "",
+        tags: sector,
+        career: cond[1] ?? "",
+        deadline: mdDeadline(date),
+        description: [cond.join(" · "), sector].filter(Boolean).join("\n"),
+      });
+    }
+    return out;
+  },
+
+  /** 잡코리아: search page (신입 filter careerType=1), newest first; title and company come from the posting links. */
+  async jobkorea(kw) {
+    const url = `https://www.jobkorea.co.kr/Search/?stext=${encodeURIComponent(kw)}&careerType=1&tabType=recruit&Ord=RegDtDesc`;
+    const html = await getText(url);
+    const byId = new Map();
+    for (const m of html.matchAll(/<a[^>]+href="(?:https:\/\/www\.jobkorea\.co\.kr)?\/Recruit\/GI_Read\/(\d+)[^"]*"[^>]*>([\s\S]*?)<\/a>/g)) {
+      const t = text(m[2]);
+      if (!t) continue;
+      if (!byId.has(m[1])) byId.set(m[1], []);
+      byId.get(m[1]).push(t);
+    }
+    return [...byId.entries()]
+      .filter(([, t]) => t.length >= 2)
+      .map(([id, t]) => ({
+        url: `https://www.jobkorea.co.kr/Recruit/GI_Read/${id}`,
+        title: t[0],
+        company: cleanCompany(t[1]),
+        location: "",
+        tags: "",
+        career: "신입",
+        deadline: undefined,
+        description: "",
+      }));
+  },
+
+  /** 원티드: the site's own search API (JSON). years=0 asks for 신입-friendly positions. */
+  async wanted(kw) {
+    const url = `https://www.wanted.co.kr/api/chaos/search/v1/position?query=${encodeURIComponent(kw)}&limit=30&offset=0&years=0`;
+    const j = JSON.parse(await getText(url, "application/json"));
+    return (j.data ?? [])
+      .filter((p) => (p.annual_from ?? 0) <= MAX_YEARS)
+      .map((p) => ({
+        url: `https://www.wanted.co.kr/wd/${p.id}`,
+        title: String(p.position ?? "").trim(),
+        company: cleanCompany(p.company?.name ?? ""),
+        location: "",
+        tags: "",
+        career: `${p.annual_from ?? 0}-${p.annual_to ?? ""}년`,
+        deadline: undefined,
+        description: p.employment_type === "regular" ? "정규직" : "",
+      }));
+  },
+
+  /** 점핏: the site's own position API (JSON), newest first. */
+  async jumpit(kw) {
+    const url = `https://jumpit-api.saramin.co.kr/api/positions?keyword=${encodeURIComponent(kw)}&sort=reg_dt&page=1`;
+    const j = JSON.parse(await getText(url, "application/json"));
+    return (j.result?.positions ?? [])
+      .filter((p) => p.newcomer || (p.minCareer ?? 0) <= MAX_YEARS)
+      .map((p) => ({
+        url: `https://jumpit.saramin.co.kr/position/${p.id}`,
+        title: String(p.title ?? "").trim(),
+        company: cleanCompany(p.companyName ?? ""),
+        location: (p.locations ?? []).join(", "),
+        tags: [p.jobCategory, ...(p.techStacks ?? [])].filter(Boolean).join(", "),
+        career: p.newcomer ? "신입" : `경력 ${p.minCareer ?? 0}-${p.maxCareer ?? ""}년`,
+        deadline: !p.alwaysOpen && p.closedAt ? String(p.closedAt).slice(0, 10) : undefined,
+        description: [p.jobCategory, (p.techStacks ?? []).join(", ")].filter(Boolean).join("\n"),
+      }));
+  },
+};
+
+const seen = new Set();
+const jobs = [];
+for (const [site, on] of Object.entries(cfg.sites)) {
+  if (!on || !SITES[site]) continue;
+  let kept = 0;
+  let found = 0;
+  for (const kw of KEYWORDS) {
+    try {
+      const list = await SITES[site](kw);
+      found += list.length;
+      for (const p of list) {
+        if (!p.url || !p.title || !p.company || seen.has(p.url)) continue;
+        // keep it if the search word itself is in the title/tags (some sites also match company blurbs), or it is clearly a tech role
+        const hay = `${p.title} ${p.tags}`;
+        const norm = (x) => x.toLowerCase().replace(/\s+/g, "");
+        if (!(norm(hay).includes(norm(kw)) || inc.test(hay)) || exc.test(p.title)) continue;
+        seen.add(p.url);
+        kept++;
+        jobs.push({
+          url: p.url,
+          source: site,
+          company: p.company,
+          title: p.title,
+          location: p.location || null,
+          region: "KR",
+          deadline: p.deadline,
+          description: [p.career && `경력: ${p.career}`, p.description, `검색어: ${kw}`].filter(Boolean).join("\n"),
+        });
+      }
+    } catch (e) {
+      console.log(`✗ ${site} "${kw}": ${e.message}`);
+    }
+    await sleep(1500);
+  }
+  console.log(`✓ ${site.padEnd(9)} ${String(kept).padStart(3)} kept / ${found} found`);
+}
+
+console.log(`\n${jobs.length} jobs from Korean job sites`);
+if (DRY) {
+  console.log(JSON.stringify(jobs.slice(0, 5), null, 2));
+  process.exit(0);
+}
+if (!SITE_URL || !SECRET) {
+  console.error("SITE_URL and INGEST_SECRET must be set");
+  process.exit(1);
+}
+
+// search results are not full boards, so nothing is closed from here
+for (let i = 0; i < jobs.length; i += 100) {
+  const res = await fetch(`${SITE_URL}/api/ingest`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+    body: JSON.stringify({ jobs: jobs.slice(i, i + 100) }),
+  });
+  const out = await res.text();
+  console.log(`ingest ${i}-${i + 100}: ${res.status} ${out.slice(0, 300)}`);
+  if (!res.ok) process.exitCode = 1;
+}
+
+/* ---------- helpers ---------- */
+
+/** Union of everyone's 설정 키워드, most shared first; falls back to config keywords. */
+async function loadKeywords() {
+  const fallback = cfg.keywords ?? [];
+  if (!SITE_URL || !SECRET) return fallback.slice(0, MAX_KEYWORDS);
+  try {
+    const res = await fetch(`${SITE_URL}/api/profiles`, { headers: { authorization: `Bearer ${SECRET}` } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const { profiles = [] } = await res.json();
+    const count = new Map();
+    for (const p of profiles) {
+      for (const k of new Set((p.keywords ?? []).map((x) => String(x).trim().toLowerCase()).filter((x) => x.length >= 2))) {
+        count.set(k, (count.get(k) ?? 0) + 1);
+      }
+    }
+    // shared words first; then longer, more specific words before generic ones like "python"
+    const words = [...count.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length).map(([k]) => k);
+    return (words.length ? words : fallback).slice(0, MAX_KEYWORDS);
+  } catch (e) {
+    console.log(`profiles not readable (${e.message}); using config keywords`);
+    return fallback.slice(0, MAX_KEYWORDS);
+  }
+}
+
+async function getText(url, accept = "text/html") {
+  const res = await fetch(url, { headers: { "user-agent": UA, accept, "accept-language": "ko-KR,ko;q=0.9" } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text();
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function decode(s) {
+  return s
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+function text(html) {
+  return html ? decode(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() : "";
+}
+
+function attr(s) {
+  return s ? decode(s).trim() : "";
+}
+
+function cleanCompany(s) {
+  return s.replace(/^\(주\)|\(주\)$|^㈜|㈜$|^주식회사\s*|\s*주식회사$/g, "").trim();
+}
+
+/** "~ 12/24(목)" → YYYY-MM-DD (next year if the month has already passed). "채용시"/"상시" → undefined. */
+function mdDeadline(s) {
+  const m = s?.match(/(\d{1,2})\/(\d{1,2})/);
+  if (!m) return undefined;
+  const now = new Date();
+  const mo = Number(m[1]);
+  const y = mo < now.getMonth() + 1 - 1 ? now.getFullYear() + 1 : now.getFullYear();
+  return `${y}-${String(mo).padStart(2, "0")}-${String(Number(m[2])).padStart(2, "0")}`;
+}

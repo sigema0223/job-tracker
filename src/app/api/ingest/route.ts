@@ -11,8 +11,9 @@ export const dynamic = "force-dynamic";
  *            requirements?: string[], deadline?: "YYYY-MM-DD", posted_at? }],
  *   scores?: [{ url, user: "<display name>", score, reasons?, gaps? }],   // Claude's scores
  *   boards?: [{ source, company, urls: string[] }],  // full current board: other open jobs get closed
- *   summaries?: [{ url, summary: [3 short lines], tags?: string[], salary?, requirements? }],
- *   companies?: [{ name, one_liner?, industry?, size?, pay_estimate?, pay_source?, pay_url? }],
+ *   summaries?: [{ url, summary: [3 short lines], tags?: string[], salary?, requirements?, start_info? }],
+ *   companies?: [{ name, one_liner?, industry?, size?, pay_estimate?, pay_source?, pay_url?,
+ *                  business?, overview?, listing?, hq?, profile_sources? }],   // profile fields need migration 005
  *   alerts?: [{ user: "<display name>", company, title, url, region?, note? }],  // new postings at a watched company
  *   checked?: [{ user: "<display name>", company }]   // watched companies checked in this run
  * }
@@ -104,6 +105,10 @@ export async function POST(req: Request) {
     if (Array.isArray(x.tags)) patch.tags = x.tags.slice(0, 6).map((v) => String(v).slice(0, 24));
     if (typeof x.salary === "string") patch.salary = x.salary.slice(0, 80) || null;
     if (Array.isArray(x.requirements) && x.requirements.length) patch.requirements = x.requirements.slice(0, 12).map(String);
+    // 입사 시작일 is its own update so a missing column (before migration 005) cannot block the summary
+    if (typeof x.start_info === "string" && x.start_info.trim()) {
+      await db.from("jobs").update({ start_info: x.start_info.trim().slice(0, 200) }).eq("url", x.url);
+    }
     if (!Object.keys(patch).length) continue;
     const { error } = await db.from("jobs").update(patch).eq("url", x.url);
     if (!error) result.summaries++;
@@ -123,9 +128,25 @@ export async function POST(req: Request) {
       row.pay_url = typeof c.pay_url === "string" && /^https:\/\//.test(c.pay_url) ? c.pay_url : null;
       row.pay_checked = new Date().toISOString().slice(0, 10);
     }
+    // profile fields (migration 005) are written separately so the rest still saves before the migration
+    const profile: Record<string, unknown> = {};
+    const prof: [keyof typeof c, number][] = [["business", 300], ["overview", 1200], ["listing", 80], ["hq", 120], ["profile_sources", 200]];
+    for (const [k, max] of prof) {
+      const v = c[k];
+      if (typeof v === "string" && v.trim()) profile[k] = v.trim().slice(0, max);
+    }
+    if (Object.keys(profile).length) {
+      profile.profile_checked = new Date().toISOString().slice(0, 10);
+      if (Object.keys(row).length <= 2) {
+        const { error } = await db.from("companies").upsert({ ...row, ...profile }, { onConflict: "name" });
+        if (!error) result.companies++;
+        continue;
+      }
+    }
     if (Object.keys(row).length <= 2) continue;
     const { error } = await db.from("companies").upsert(row, { onConflict: "name" });
     if (!error) result.companies++;
+    if (Object.keys(profile).length) await db.from("companies").update(profile).eq("name", row.name as string);
   }
 
   // 6. Close postings that disappeared from a board
@@ -192,7 +213,7 @@ type IngestBody = {
   }[];
   scores?: { url: string; user: string; score: number; reasons?: string; gaps?: string }[];
   boards?: { source: string; company: string; urls: string[] }[];
-  summaries?: { url: string; summary?: string[]; tags?: string[]; salary?: string; requirements?: string[] }[];
+  summaries?: { url: string; summary?: string[]; tags?: string[]; salary?: string; requirements?: string[]; start_info?: string }[];
   companies?: {
     name: string;
     one_liner?: string;
@@ -201,6 +222,11 @@ type IngestBody = {
     pay_estimate?: string;
     pay_source?: string;
     pay_url?: string;
+    business?: string;
+    overview?: string;
+    listing?: string;
+    hq?: string;
+    profile_sources?: string;
   }[];
   alerts?: { user: string; company: string; title: string; url: string; region?: string; note?: string }[];
   checked?: { user: string; company: string }[];

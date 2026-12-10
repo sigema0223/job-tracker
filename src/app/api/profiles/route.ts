@@ -27,11 +27,25 @@ export async function GET(req: Request) {
   const { data: ids } = await db.from("profiles").select("id,display_name");
   const idToName = new Map((ids ?? []).map((p) => [p.id, p.display_name]));
   const { data: alerted } = await db.from("alerts").select("url");
+  // 지원 목록·관심 rows open a company profile: companies people track that still have no profile
+  // (select * so this works before and after migration 005)
+  const { data: apps } = await db.from("applications").select("job_id");
+  const trackedIds = [...new Set((apps ?? []).map((a) => a.job_id))];
+  const { data: tracked } = trackedIds.length
+    ? await db.from("jobs").select("*").in("id", trackedIds.slice(0, 1000))
+    : { data: [] as Record<string, unknown>[] };
+  const { data: allCompanies } = await db.from("companies").select("*");
+  const profiled = new Set((allCompanies ?? []).filter((c) => c.overview).map((c) => c.name));
+  const trackedRows = (tracked ?? []) as { url: string; company: string; start_info?: string | null }[];
   return NextResponse.json({
     profiles: profiles ?? [],
     watch_companies: (watch ?? []).map((w) => ({ user: idToName.get(w.user_id) ?? "", name: w.name, careers_url: w.careers_url, region: w.region, last_checked_at: w.last_checked_at })),
     alerted_urls: (alerted ?? []).map((a) => a.url),
     known_urls: open.map((j) => j.url),
+    // fill business, overview, listing, hq (and one_liner/pay if missing) for these, at most 15 a day
+    companies_need_profile: [...new Set(trackedRows.map((j) => j.company))].filter((c) => !profiled.has(c)).slice(0, 15),
+    // tracked postings with no 입사 시작일 yet: send summaries:[{url, start_info}]
+    needs_start_info: trackedRows.filter((j) => !j.start_info).map((j) => j.url).slice(0, 30),
     // postings still missing a short summary (oldest first is fine; the task does up to 40 a day)
     needs_summary: open.filter((j) => !j.summary?.length).slice(0, 40).map((j) => j.url),
     companies_missing: [...new Set(open.map((j) => j.company))].filter((c) => !known.has(c)).slice(0, 30),
